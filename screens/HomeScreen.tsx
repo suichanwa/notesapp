@@ -10,21 +10,19 @@ import {
   Easing,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute } from "@react-navigation/native";
 import Menu from "./components/Menu";
 import AddNoteButton from "./components/AddNoteButton";
 import NoteList from "./components/NoteList";
 import { Color } from "./styles/GlobalStyles";
 
-// Import SVG files 
 import Leadingicon from "../assets/leadingIcon_.svg";
-import Trailingicon1 from "../assets/trailingIcon1_.svg";
-import Trailingicon2 from "../assets/trailingIcon2.svg";
-import Lock01 from "../assets/Lock.svg";
-import Checkcontained from "../assets/check-contained.svg";
-import Trailingicon21 from "../assets/trailingIcon2_.svg";
 import Lupa from "../assets/lupa.svg";
 import Filter from "../assets/filter.svg";
+import Lock01 from "../assets/Lock.svg";
+import Checkcontained from "../assets/check-contained.svg";
+import Trailingicon2 from "../assets/trailingIcon2.svg";
+import Trailingicon21 from "../assets/trailingIcon2_.svg";
 
 import styles from "./styles/EmptyNotesStyles";
 import modalStyles from "./styles/ModalStyles";
@@ -36,25 +34,46 @@ const HomeScreen = () => {
   const [notes, setNotes] = useState([]);
   const [menuVisible, setMenuVisible] = useState(false);
   const [isGridView, setIsGridView] = useState(true);
+  const [currentView, setCurrentView] = useState('grid');
   const scaleValue = useRef(new Animated.Value(0)).current;
   const navigation = useNavigation();
+  const route = useRoute();
 
   useEffect(() => {
     loadNotes();
+    loadViewPreference();
   }, []);
 
-const loadNotes = async () => {
-  try {
-    const savedNotes = await AsyncStorage.getItem("notes");
-    if (savedNotes) {
-      const allNotes = JSON.parse(savedNotes);
-      const nonArchivedNotes = allNotes.filter(note => !note.isArchived);
-      setNotes(nonArchivedNotes);
+  useEffect(() => {
+    if (route.params?.initialDate) {
+      openModal(route.params.initialDate);
     }
-  } catch (error) {
-    console.error("Failed to load notes:", error);
-  }
-};
+  }, [route.params]);
+
+  const loadViewPreference = async () => {
+    try {
+      const savedView = await AsyncStorage.getItem('preferredView');
+      if (savedView) {
+        setCurrentView(savedView);
+        setIsGridView(savedView === 'grid');
+      }
+    } catch (error) {
+      console.error('Failed to load view preference:', error);
+    }
+  };
+
+  const loadNotes = async () => {
+    try {
+      const savedNotes = await AsyncStorage.getItem("notes");
+      if (savedNotes) {
+        const allNotes = JSON.parse(savedNotes);
+        const nonArchivedNotes = allNotes.filter(note => !note.isArchived);
+        setNotes(nonArchivedNotes);
+      }
+    } catch (error) {
+      console.error("Failed to load notes:", error);
+    }
+  };
 
   const saveNotes = async (newNotes) => {
     try {
@@ -64,38 +83,44 @@ const loadNotes = async () => {
     }
   };
 
-const handleSave = async () => {
-  if (!noteTitle.trim() && !noteContent.trim()) return;
+  const handleSave = async () => {
+    if (!noteTitle.trim() && !noteContent.trim()) return;
 
-  const newNote = {
-    id: Date.now(),
-    title: noteTitle.trim() || "Untitled",
-    content: noteContent.trim(),
-    createdAt: new Date().toISOString(),
-    isPinned: false,
-    isLocked: false,
-    isSaved: false,
-    isArchived: false // Add this line
+    const newNote = {
+      id: Date.now(),
+      title: noteTitle.trim() || "Untitled",
+      content: noteContent.trim(),
+      createdAt: route.params?.initialDate?.toISOString() || new Date().toISOString(),
+      isPinned: false,
+      isLocked: false,
+      isSaved: false,
+      isArchived: false
+    };
+
+    const updatedNotes = [...notes, newNote];
+    setNotes(updatedNotes);
+    await saveNotes(updatedNotes);
+    
+    setNoteTitle("");
+    setNoteContent("");
+    closeModal();
   };
-
-  const updatedNotes = [...notes, newNote];
-  setNotes(updatedNotes);
-  await saveNotes(updatedNotes);
-  
-  setNoteTitle("");
-  setNoteContent("");
-  closeModal();
-};
 
   const toggleMenu = () => {
     setMenuVisible(!menuVisible);
   };
 
-  const toggleView = () => {
-    setIsGridView(!isGridView);
+  const handleViewChange = async (newView) => {
+    setCurrentView(newView);
+    setIsGridView(newView === 'grid');
+    try {
+      await AsyncStorage.setItem('preferredView', newView);
+    } catch (error) {
+      console.error('Failed to save view preference:', error);
+    }
   };
 
-  const openModal = () => {
+  const openModal = (initialDate = null) => {
     setModalVisible(true);
     Animated.timing(scaleValue, {
       toValue: 1,
@@ -123,8 +148,8 @@ const handleSave = async () => {
       <Menu
         menuVisible={menuVisible}
         toggleMenu={toggleMenu}
-        toggleView={toggleView}
-        isGridView={isGridView}
+        currentView={currentView}
+        onViewChange={handleViewChange}
       />
 
       <View style={[styles.headerNavigationBarWithTit, styles.barBg]}>
@@ -154,7 +179,10 @@ const handleSave = async () => {
       </View>
 
       <View style={[styles.mainContent, styles.mainContentPosition]}>
-        <NoteList notes={notes} isGridView={isGridView} />
+        <NoteList 
+          notes={notes} 
+          isGridView={isGridView}
+        />
         <AddNoteButton onPress={openModal} />
       </View>
 
@@ -172,7 +200,10 @@ const handleSave = async () => {
             <Lock01 width={24} height={24} style={styles.icon} />
             <Text style={[styles.archive1, styles.archiveTypo]}>Locked</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.tab1}>
+          <TouchableOpacity 
+            style={styles.tab1}
+            onPress={() => navigation.navigate("SavedScreen")}
+          >
             <Trailingicon2 width={24} height={24} style={styles.icon} />
             <Text style={[styles.archive2, styles.archiveTypo]}>Saved</Text>
           </TouchableOpacity>
@@ -217,9 +248,7 @@ const handleSave = async () => {
                 style={[modalStyles.button, modalStyles.cancelButton]} 
                 onPress={closeModal}
               >
-                <Text style={[modalStyles.buttonText, { color: Color.orangeDarkTextHeading }]}>
-                  Cancel
-                </Text>
+                <Text style={modalStyles.buttonText}>Cancel</Text>
               </TouchableOpacity>
               <TouchableOpacity 
                 style={[modalStyles.button, modalStyles.saveButton]}

@@ -1,9 +1,11 @@
 import * as React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import Pushpin from "../../assets/push-pin.svg";
+import ThreeDots from "../../assets/three-dots.svg";
+import Bookmark from "../../assets/bookmark.svg";
 import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
 
-const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, archive }) => {
+const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect }) => {
   return (
     <TouchableOpacity 
       onPress={() => selectable && onSelect && onSelect()}
@@ -25,21 +27,36 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, archive 
       )}
       <View style={styles.cardLayout}>
         <View style={styles.cardMetadata}>
-          <View style={styles.frame1}>
+          <View style={styles.header}>
             <Text style={[styles.hoursAgo, styles.groceryTypo]}>
-              {new Date().toLocaleDateString()}
+              {new Date(note.createdAt).toLocaleDateString()}
             </Text>
+            {note.isPinned && <Pushpin style={styles.pushPinIcon} width={24} height={24} />}
           </View>
+          
           <View style={styles.cardTitle}>
             <Text style={[styles.groceryList, styles.groceryTypo]} numberOfLines={2}>
               {note.title || "Untitled"}
             </Text>
           </View>
-          <Text style={styles.buyMilkEggs} numberOfLines={3}>
+          
+          <Text style={styles.noteContent} numberOfLines={3}>
             {note.content}
           </Text>
-          <View style={styles.frame2}>
-            {note.isPinned && <Pushpin style={styles.pushPinIcon} width={24} height={24} />}
+
+          <View style={styles.footer}>
+            <View style={styles.actions}>
+              <TouchableOpacity style={styles.actionButton}>
+                <ThreeDots width={20} height={20} color={Color.orangeDarkTextSecondary} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.actionButton}>
+                <Bookmark 
+                  width={20} 
+                  height={20} 
+                  color={note.isSaved ? Color.orangeDarkAccent : Color.orangeDarkTextSecondary} 
+                />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </View>
@@ -73,13 +90,14 @@ const styles = StyleSheet.create({
     zIndex: 0,
     minHeight: 22,
     gap: Gap.gap_sm,
-    paddingTop: Padding.p_base,
     backgroundColor: Color.orangeDarkSurface,
     alignSelf: "stretch",
   },
-  frame1: {
-    alignItems: "center",
-    flexDirection: "row",
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 8,
   },
   hoursAgo: {
     color: Color.orangeDarkTextSecondary,
@@ -95,9 +113,8 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     minWidth: 99,
-    alignItems: "center",
-    flexDirection: "row",
-    alignSelf: "stretch",
+    alignItems: "flex-start",
+    marginBottom: 8,
   },
   groceryList: {
     letterSpacing: -0.4,
@@ -106,7 +123,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     flex: 1,
   },
-  buyMilkEggs: {
+  noteContent: {
     color: Color.orangeDarkTextSecondary,
     fontFamily: FontFamily.body,
     lineHeight: 20,
@@ -115,23 +132,24 @@ const styles = StyleSheet.create({
     textAlign: "left",
     alignSelf: "stretch",
     overflow: "hidden",
+    marginBottom: 12,
   },
-  frame2: {
-    justifyContent: "flex-end",
-    paddingTop: Padding.p_5xs,
-    flexDirection: "row",
-    alignSelf: "stretch",
+  footer: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  actionButton: {
+    padding: 4,
   },
   pushPinIcon: {
     opacity: 0.4,
-  },
-  newsTwoCardMediumHorizonta: {
-    paddingLeft: Padding.p_base,
-    paddingRight: Padding.p_5xs,
-  },
-  newsTwoCardMediumHorizonta1: {
-    paddingRight: Padding.p_base,
-    paddingLeft: Padding.p_5xs,
   },
   selectedCard: {
     borderColor: Color.orangeDarkAccent,
@@ -160,10 +178,6 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     backgroundColor: Color.orangeDarkAccent,
-  },
-  selectedCard: {
-    borderColor: Color.orangeDarkAccent,
-    borderWidth: 2,
   }
 });
 

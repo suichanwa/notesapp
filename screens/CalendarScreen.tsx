@@ -2,9 +2,10 @@ import * as React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Color, Padding, FontFamily, FontSize, Border, Gap } from './styles/GlobalStyles';
+import { Color, Padding, FontFamily, FontSize, Border } from './styles/GlobalStyles';
 import NoteList from './components/NoteList';
 import AddNoteButton from './components/AddNoteButton';
+import DatePicker from './components/DatePicker';
 
 const CalendarScreen = () => {
   const navigation = useNavigation();
@@ -12,6 +13,7 @@ const CalendarScreen = () => {
   const [notes, setNotes] = React.useState([]);
   const [filteredNotes, setFilteredNotes] = React.useState([]);
   const [isGridView, setIsGridView] = React.useState(true);
+  const [datePickerVisible, setDatePickerVisible] = React.useState(false);
 
   React.useEffect(() => {
     loadNotes();
@@ -47,9 +49,24 @@ const CalendarScreen = () => {
 
   const renderCalendarHeader = () => (
     <View style={styles.calendarHeader}>
-      <Text style={styles.monthYear}>
-        {selectedDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
-      </Text>
+      <TouchableOpacity 
+        style={styles.monthYearButton}
+        onPress={() => setDatePickerVisible(true)}
+      >
+        <Text style={styles.monthYear}>
+          {selectedDate.toLocaleString('default', { month: 'long', year: 'numeric' })}
+        </Text>
+      </TouchableOpacity>
+
+      <DatePicker
+        visible={datePickerVisible}
+        onClose={() => setDatePickerVisible(false)}
+        onSelect={(date) => {
+          setSelectedDate(date);
+          setDatePickerVisible(false);
+        }}
+        selectedDate={selectedDate}
+      />
     </View>
   );
 
@@ -93,7 +110,11 @@ const CalendarScreen = () => {
               day === selectedDate.getDate() && styles.selectedDay,
               hasNoteOnDay(day) && styles.dayWithNote
             ]}
-            onPress={() => day && setSelectedDate(new Date(selectedDate.setDate(day)))}
+            onPress={() => day && setSelectedDate(new Date(
+              selectedDate.getFullYear(),
+              selectedDate.getMonth(),
+              day
+            ))}
           >
             {day && (
               <Text style={[
@@ -135,7 +156,6 @@ const CalendarScreen = () => {
       </ScrollView>
 
       <AddNoteButton onPress={() => {
-        // Handle adding note with selected date
         navigation.navigate('HomeScreen', { initialDate: selectedDate });
       }} />
     </View>
@@ -175,6 +195,11 @@ const styles = StyleSheet.create({
   calendarHeader: {
     padding: Padding.p_base,
     alignItems: 'center',
+  },
+  monthYearButton: {
+    padding: Padding.p_base,
+    borderRadius: Border.br_3xs,
+    backgroundColor: Color.orangeDarkSystem,
   },
   monthYear: {
     color: Color.orangeDarkTextHeading,

@@ -2,15 +2,26 @@ import * as React from "react";
 import { View, Text, TouchableOpacity, Modal, StyleSheet } from "react-native";
 import Editcontained from "../../assets/editcontained.svg";
 import Colorswatch02 from "../../assets/color-swatch-02.svg";
-import Chevronright from "../../assets/chevronright.svg";
+import ViewList from "../../assets/view-list.svg";
+import ViewGrid from "../../assets/view-grid.svg";
 import Box from "../../assets/box.svg";
 import Settings from "../../assets/settings.svg";
-import Calendar from "../../assets/Calendar.svg"; // Import Calendar icon
+import Calendar from "../../assets/Calendar.svg";
 import { Color, Padding, FontFamily, FontSize } from "../styles/GlobalStyles";
 import { useNavigation } from "@react-navigation/native";
 
-const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
+const Menu = ({ menuVisible, toggleMenu, currentView, onViewChange }) => {
   const navigation = useNavigation();
+
+  const views = [
+    { id: 'grid', label: 'Grid View', icon: ViewGrid },
+    { id: 'list', label: 'List View', icon: ViewList }
+  ];
+
+  const handleViewChange = (viewId) => {
+    onViewChange(viewId);
+    toggleMenu();
+  };
 
   return (
     <Modal visible={menuVisible} animationType="slide" transparent={true}>
@@ -25,6 +36,34 @@ const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
             </Text>
             <Editcontained width={24} height={24} />
           </TouchableOpacity>
+
+          <View style={styles.menuSection}>
+            <Text style={styles.sectionHeader}>View</Text>
+            {views.map((view) => (
+              <TouchableOpacity
+                key={view.id}
+                style={[
+                  styles.row,
+                  styles.rowFlexBox,
+                  currentView === view.id && styles.selectedRow
+                ]}
+                onPress={() => handleViewChange(view.id)}
+              >
+                <Text style={[
+                  styles.label,
+                  currentView === view.id && styles.selectedLabel
+                ]}>
+                  {view.label}
+                </Text>
+                <view.icon 
+                  width={24} 
+                  height={24} 
+                  style={currentView === view.id ? { color: Color.orangeDarkBg } : undefined}
+                />
+              </TouchableOpacity>
+            ))}
+          </View>
+
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
             onPress={() => console.log("Theme")}
@@ -34,15 +73,7 @@ const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
             </Text>
             <Colorswatch02 width={24} height={24} />
           </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.row, styles.rowFlexBox]}
-            onPress={toggleView}
-          >
-            <Text style={styles.label} numberOfLines={2}>
-              {isGridView ? "List View" : "Grid View"}
-            </Text>
-            <Chevronright width={24} height={24} />
-          </TouchableOpacity>
+          
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
             onPress={() => {
@@ -55,6 +86,7 @@ const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
             </Text>
             <Box width={24} height={24} />
           </TouchableOpacity>
+          
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
             onPress={() => {
@@ -67,6 +99,7 @@ const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
             </Text>
             <Calendar width={24} height={24} />
           </TouchableOpacity>
+          
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
             onPress={() => console.log("Settings")}
@@ -77,7 +110,10 @@ const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
             <Settings width={24} height={24} />
           </TouchableOpacity>
         </View>
-        <TouchableOpacity style={styles.closeButton} onPress={toggleMenu}>
+        <TouchableOpacity 
+          style={styles.closeButton} 
+          onPress={toggleMenu}
+        >
           <Text style={styles.closeButtonText}>Close</Text>
         </TouchableOpacity>
       </View>
@@ -136,6 +172,26 @@ const styles = StyleSheet.create({
     borderStyle: "solid",
     paddingHorizontal: Padding.p_base,
   },
+  menuSection: {
+    borderTopWidth: 0.5,
+    borderBottomWidth: 0.5,
+    borderColor: Color.colorDarkgray,
+  },
+  sectionHeader: {
+    color: Color.orangeDarkTextSecondary,
+    fontSize: FontSize.captions_size,
+    fontFamily: FontFamily.captions,
+    paddingHorizontal: Padding.p_base,
+    paddingVertical: 4,
+    backgroundColor: Color.orangeDarkBg,
+  },
+  selectedRow: {
+    backgroundColor: Color.orangeDarkAccent,
+  },
+  selectedLabel: {
+    color: Color.orangeDarkBg,
+    fontWeight: '600',
+  },
   closeButton: {
     position: 'absolute',
     top: 60,
@@ -149,7 +205,7 @@ const styles = StyleSheet.create({
     color: Color.orangeDarkTextHeading,
     fontFamily: FontFamily.body,
     fontSize: FontSize.body_size,
-  },
+  }
 });
 
 export default Menu;
