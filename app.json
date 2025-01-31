@@ -16,13 +16,20 @@
       "supportsTablet": true
     },
     "android": {
+      "package": "com.yourcompany.notesapp",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
+        "backgroundColor": "#030000"
       }
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "6132c026-0d51-4757-a928-542ebdf1fc75"
+      }
     }
   }
 }
