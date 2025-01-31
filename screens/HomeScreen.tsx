@@ -8,13 +8,14 @@ import {
   TextInput,
   Animated,
   Easing,
+  StyleSheet,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import Menu from "./components/Menu";
 import AddNoteButton from "./components/AddNoteButton";
 import NoteList from "./components/NoteList";
-import { Color, FontFamily, FontSize } from "./styles/GlobalStyles";
+import { Color, FontFamily, FontSize, Padding, Gap } from "./styles/GlobalStyles";
 
 import Leadingicon from "../assets/leadingIcon_.svg";
 import Lupa from "../assets/lupa.svg";
@@ -24,7 +25,6 @@ import Checkcontained from "../assets/check-contained.svg";
 import Trailingicon2 from "../assets/trailingIcon2.svg";
 import Trailingicon21 from "../assets/trailingIcon2_.svg";
 
-import styles from "./styles/EmptyNotesStyles";
 import modalStyles from "./styles/ModalStyles";
 
 const HomeScreen = () => {
@@ -144,7 +144,7 @@ const HomeScreen = () => {
   };
 
   return (
-    <View style={[styles.emptyNotes, styles.barBg]}>
+    <View style={styles.container}>
       <Menu
         menuVisible={menuVisible}
         toggleMenu={toggleMenu}
@@ -267,7 +267,50 @@ const HomeScreen = () => {
 };
 
 const styles = StyleSheet.create({
-  // ... existing styles ...
+  container: {
+    flex: 1,
+    backgroundColor: Color.orangeDarkBg,
+  },
+  emptyNotes: {
+    width: "100%",
+    minHeight: 852,
+    overflow: "hidden",
+    flex: 1,
+  },
+  barBg: {
+    backgroundColor: Color.orangeDarkBg,
+    overflow: "hidden",
+  },
+  iconSpaceBlock: {
+    paddingVertical: 8,
+  },
+  notesTypo: {
+    fontFamily: FontFamily.screenHeader,
+    textAlign: "center",
+    color: Color.orangeDarkTextHeading,
+    fontWeight: "600",
+  },
+  mainContentPosition: {
+    zIndex: 1,
+    gap: Gap.gap_sm,
+    alignItems: "center",
+    flex: 1,
+  },
+  addNotesPana1ParentPosition: {
+    zIndex: 0,
+    alignItems: "center",
+  },
+  archiveTypo: {
+    lineHeight: 15,
+    fontSize: FontSize.captions_size,
+    fontFamily: FontFamily.captions,
+    fontWeight: "500",
+    textAlign: "center",
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+  },
   navigationBar: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -301,6 +344,9 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: Color.colorDimgray,
     paddingBottom: 10,
+    position: 'absolute',
+    bottom: 0,
+    width: '100%',
   },
   tabs: {
     flexDirection: "row",
@@ -339,8 +385,24 @@ const styles = StyleSheet.create({
     height: 104,
     zIndex: 2,
   },
-  iconSpaceBlock: {
-    paddingVertical: 8,
+  floatingActionButtonAtom: {
+    position: 'fixed',
+    right: 16,
+    bottom: 160, // Increased from 120 to 160 to raise it higher
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Color.orangeDarkAccent,
+    paddingVertical: Padding.p_base,
+    paddingHorizontal: Padding.p_base,
+    borderRadius: 32,
+    shadowColor: "rgba(0, 0, 0, 0.08)",
+    shadowOffset: {
+      width: 0,
+      height: 2,
+    },
+    shadowRadius: 7,
+    shadowOpacity: 1,
+    elevation: 7,
   }
 });
 
