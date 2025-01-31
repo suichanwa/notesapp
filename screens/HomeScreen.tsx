@@ -43,16 +43,18 @@ const HomeScreen = () => {
     loadNotes();
   }, []);
 
-  const loadNotes = async () => {
-    try {
-      const savedNotes = await AsyncStorage.getItem("notes");
-      if (savedNotes) {
-        setNotes(JSON.parse(savedNotes));
-      }
-    } catch (error) {
-      console.error("Failed to load notes:", error);
+const loadNotes = async () => {
+  try {
+    const savedNotes = await AsyncStorage.getItem("notes");
+    if (savedNotes) {
+      const allNotes = JSON.parse(savedNotes);
+      const nonArchivedNotes = allNotes.filter(note => !note.isArchived);
+      setNotes(nonArchivedNotes);
     }
-  };
+  } catch (error) {
+    console.error("Failed to load notes:", error);
+  }
+};
 
   const saveNotes = async (newNotes) => {
     try {
@@ -62,27 +64,28 @@ const HomeScreen = () => {
     }
   };
 
-  const handleSave = async () => {
-    if (!noteTitle.trim() && !noteContent.trim()) return;
+const handleSave = async () => {
+  if (!noteTitle.trim() && !noteContent.trim()) return;
 
-    const newNote = {
-      id: Date.now(),
-      title: noteTitle.trim() || "Untitled",
-      content: noteContent.trim(),
-      createdAt: new Date().toISOString(),
-      isPinned: false,
-      isLocked: false,
-      isSaved: false
-    };
-
-    const updatedNotes = [...notes, newNote];
-    setNotes(updatedNotes);
-    await saveNotes(updatedNotes);
-    
-    setNoteTitle("");
-    setNoteContent("");
-    closeModal();
+  const newNote = {
+    id: Date.now(),
+    title: noteTitle.trim() || "Untitled",
+    content: noteContent.trim(),
+    createdAt: new Date().toISOString(),
+    isPinned: false,
+    isLocked: false,
+    isSaved: false,
+    isArchived: false // Add this line
   };
+
+  const updatedNotes = [...notes, newNote];
+  setNotes(updatedNotes);
+  await saveNotes(updatedNotes);
+  
+  setNoteTitle("");
+  setNoteContent("");
+  closeModal();
+};
 
   const toggleMenu = () => {
     setMenuVisible(!menuVisible);

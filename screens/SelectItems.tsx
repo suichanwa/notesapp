@@ -19,7 +19,10 @@ const SelectItems = () => {
     try {
       const savedNotes = await AsyncStorage.getItem("notes");
       if (savedNotes) {
-        setNotes(JSON.parse(savedNotes));
+        const allNotes = JSON.parse(savedNotes);
+        // Only show non-archived notes
+        const nonArchivedNotes = allNotes.filter(note => !note.isArchived);
+        setNotes(nonArchivedNotes);
       }
     } catch (error) {
       console.error("Failed to load notes:", error);
@@ -48,21 +51,62 @@ const SelectItems = () => {
     let updatedNotes = [...notes];
     
     switch (action) {
+      case 'archive':
+        try {
+          const savedNotes = await AsyncStorage.getItem("notes");
+          let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
+          
+          // Mark selected notes as archived
+          selectedNotes.forEach(index => {
+            updatedNotes[index] = {
+              ...updatedNotes[index],
+              isArchived: true
+            };
+          });
+          
+          // Separate archived and non-archived notes
+          const notesToKeep = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
+          const notesToArchive = updatedNotes.filter((_, index) => selectedNotes.includes(index));
+          
+          // Combine all notes: existing archived notes + non-archived notes + newly archived notes
+          const finalNotes = [
+            ...allNotes.filter(note => note.isArchived),
+            ...notesToKeep,
+            ...notesToArchive
+          ];
+          
+          // Save to AsyncStorage
+          await AsyncStorage.setItem("notes", JSON.stringify(finalNotes));
+          
+          // Update local state
+          setNotes(notesToKeep);
+          setSelectedNotes([]);
+          
+          // Navigate back
+          navigation.goBack();
+        } catch (error) {
+          console.error("Failed to archive notes:", error);
+        }
+        return;
+        
       case 'pin':
         selectedNotes.forEach(index => {
           updatedNotes[index] = { ...updatedNotes[index], isPinned: true };
         });
         break;
+        
       case 'lock':
         selectedNotes.forEach(index => {
           updatedNotes[index] = { ...updatedNotes[index], isLocked: true };
         });
         break;
+        
       case 'save':
         selectedNotes.forEach(index => {
           updatedNotes[index] = { ...updatedNotes[index], isSaved: true };
         });
         break;
+        
       case 'delete':
         updatedNotes = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
         break;
@@ -130,6 +174,12 @@ const SelectItems = () => {
             <Text style={styles.tabText}>Save</Text>
           </TouchableOpacity>
           <TouchableOpacity 
+            style={styles.tab}
+            onPress={() => handleAction('archive')}
+          >
+            <Text style={styles.tabText}>Archive</Text>
+          </TouchableOpacity>
+          <TouchableOpacity 
             style={[styles.tab, styles.deleteTab]}
             onPress={() => handleAction('delete')}
           >
@@ -193,6 +243,8 @@ const styles = StyleSheet.create({
   bottomTabBarWithLabels: {
     padding: Padding.p_base,
     backgroundColor: Color.orangeDarkBg,
+    borderTopWidth: 1,
+    borderTopColor: Color.colorDimgray,
   },
   tabs: {
     flexDirection: "row",
@@ -201,28 +253,22 @@ const styles = StyleSheet.create({
   },
   tab: {
     alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
   tabText: {
-    color: Color.orangeDarkTextSecondary,
-    fontSize: FontSize.captions_size,
-    fontFamily: FontFamily.captions,
+    color: Color.orangeDarkTextHeading,
+    fontSize: FontSize.body_size,
+    fontFamily: FontFamily.body,
   },
   deleteTab: {
     opacity: 0.8,
   },
   deleteText: {
-    color: "#FF453A", // System red color for delete
+    color: "#FF453A",
   },
-    notesTypo: {
-    color: Color.orangeDarkAccent,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
-    letterSpacing: -0.1,
-    lineHeight: 20,
-  },
-  mainContent: {
-    flex: 1,
-    padding: Padding.p_base,
+  iconSpaceBlock: {
+    paddingVertical: 8,
   }
 });
 

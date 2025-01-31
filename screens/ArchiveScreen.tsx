@@ -4,13 +4,25 @@ import { useNavigation } from "@react-navigation/native";
 import NoteList from "./components/NoteList";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Color, Padding, FontFamily, FontSize } from "./styles/GlobalStyles";
+import Editcontained from "../assets/editcontained.svg";
 
 const ArchiveScreen = () => {
   const navigation = useNavigation();
   const [notes, setNotes] = React.useState([]);
   const [selectedNotes, setSelectedNotes] = React.useState([]);
   const [isGridView, setIsGridView] = React.useState(true);
+  const [selectionMode, setSelectionMode] = React.useState(false);
 
+  // Load archived notes when screen is focused
+  React.useEffect(() => {
+    const unsubscribe = navigation.addListener('focus', () => {
+      loadArchivedNotes();
+    });
+
+    return unsubscribe;
+  }, [navigation]);
+
+  // Also load on initial mount
   React.useEffect(() => {
     loadArchivedNotes();
   }, []);
@@ -20,11 +32,14 @@ const ArchiveScreen = () => {
       const savedNotes = await AsyncStorage.getItem("notes");
       if (savedNotes) {
         const allNotes = JSON.parse(savedNotes);
+        // Filter only archived notes
         const archivedNotes = allNotes.filter(note => note.isArchived);
+        console.log("All notes:", allNotes);
+        console.log("Archived notes:", archivedNotes);
         setNotes(archivedNotes);
       }
     } catch (error) {
-      console.error("Failed to load notes:", error);
+      console.error("Failed to load archived notes:", error);
     }
   };
 
@@ -38,38 +53,74 @@ const ArchiveScreen = () => {
     });
   };
 
-  const handleSelectAll = () => {
-    if (selectedNotes.length === notes.length) {
-      setSelectedNotes([]);
-    } else {
-      setSelectedNotes(notes.map((_, index) => index));
-    }
-  };
-
   const handleAction = async (action) => {
+    if (selectedNotes.length === 0) return;
+
     let updatedNotes = [...notes];
     
     switch (action) {
       case 'unarchive':
-        selectedNotes.forEach(index => {
-          updatedNotes[index] = { ...updatedNotes[index], isArchived: false };
-        });
+        try {
+          const savedNotes = await AsyncStorage.getItem("notes");
+          let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
+          
+          // Remove archived flag from selected notes and update them
+          selectedNotes.forEach(index => {
+            const noteToUnarchive = { ...updatedNotes[index], isArchived: false };
+            allNotes = allNotes.map(note => 
+              note.id === noteToUnarchive.id ? noteToUnarchive : note
+            );
+          });
+
+          // Filter out unarchived notes from the archive view
+          const remainingArchivedNotes = updatedNotes.filter((_, index) => 
+            !selectedNotes.includes(index)
+          );
+          
+          // Save all notes back to storage
+          await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
+          
+          // Update local state
+          setNotes(remainingArchivedNotes);
+          setSelectedNotes([]);
+          setSelectionMode(false);
+        } catch (error) {
+          console.error("Failed to unarchive notes:", error);
+        }
         break;
+
       case 'delete':
-        updatedNotes = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
+        try {
+          const savedNotes = await AsyncStorage.getItem("notes");
+          let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
+          
+          // Get IDs of notes to delete
+          const noteIdsToDelete = selectedNotes.map(index => notes[index].id);
+          
+          // Filter out deleted notes from all notes
+          allNotes = allNotes.filter(note => !noteIdsToDelete.includes(note.id));
+          
+          // Save updated notes
+          await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
+          
+          // Update local state
+          const remainingNotes = updatedNotes.filter((_, index) => 
+            !selectedNotes.includes(index)
+          );
+          setNotes(remainingNotes);
+          setSelectedNotes([]);
+          setSelectionMode(false);
+        } catch (error) {
+          console.error("Failed to delete notes:", error);
+        }
         break;
     }
+  };
 
-    try {
-      const allNotes = await AsyncStorage.getItem("notes");
-      const parsedNotes = allNotes ? JSON.parse(allNotes) : [];
-      const nonArchivedNotes = parsedNotes.filter(note => !note.isArchived);
-      const newNotes = [...nonArchivedNotes, ...updatedNotes];
-      await AsyncStorage.setItem("notes", JSON.stringify(newNotes));
-      setNotes(updatedNotes);
+  const toggleSelectionMode = () => {
+    setSelectionMode(!selectionMode);
+    if (selectionMode) {
       setSelectedNotes([]);
-    } catch (error) {
-      console.error("Failed to update notes:", error);
     }
   };
 
@@ -86,11 +137,9 @@ const ArchiveScreen = () => {
           <Text style={styles.title}>Archived Notes</Text>
           <TouchableOpacity
             style={[styles.trailingIcon, styles.iconSpaceBlock]}
-            onPress={handleSelectAll}
+            onPress={toggleSelectionMode}
           >
-            <Text style={[styles.notes, styles.notesTypo]}>
-              {selectedNotes.length === notes.length ? "Unselect All" : "Select All"}
-            </Text>
+            <Editcontained width={24} height={24} style={styles.icon} />
           </TouchableOpacity>
         </View>
       </View>
@@ -99,28 +148,30 @@ const ArchiveScreen = () => {
         <NoteList 
           notes={notes}
           isGridView={isGridView}
-          selectable={true}
+          selectable={selectionMode}
           selectedNotes={selectedNotes}
           onSelectNote={handleSelectNote}
         />
       </View>
 
-      <View style={styles.bottomTabBarWithLabels}>
-        <View style={styles.tabs}>
-          <TouchableOpacity 
-            style={styles.tab}
-            onPress={() => handleAction('unarchive')}
-          >
-            <Text style={styles.tabText}>Unarchive</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.tab, styles.deleteTab]}
-            onPress={() => handleAction('delete')}
-          >
-            <Text style={[styles.tabText, styles.deleteText]}>Delete</Text>
-          </TouchableOpacity>
+      {selectionMode && notes.length > 0 && (
+        <View style={styles.bottomTabBarWithLabels}>
+          <View style={styles.tabs}>
+            <TouchableOpacity 
+              style={styles.tab}
+              onPress={() => handleAction('unarchive')}
+            >
+              <Text style={styles.tabText}>Unarchive</Text>
+            </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.tab, styles.deleteTab]}
+              onPress={() => handleAction('delete')}
+            >
+              <Text style={[styles.tabText, styles.deleteText]}>Delete</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      )}
     </View>
   );
 };
@@ -177,6 +228,8 @@ const styles = StyleSheet.create({
   bottomTabBarWithLabels: {
     padding: Padding.p_base,
     backgroundColor: Color.orangeDarkBg,
+    borderTopWidth: 1,
+    borderTopColor: Color.colorDimgray,
   },
   tabs: {
     flexDirection: "row",
@@ -185,18 +238,26 @@ const styles = StyleSheet.create({
   },
   tab: {
     alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
   tabText: {
-    color: Color.orangeDarkTextSecondary,
-    fontSize: FontSize.captions_size,
-    fontFamily: FontFamily.captions,
+    color: Color.orangeDarkTextHeading,
+    fontSize: FontSize.body_size,
+    fontFamily: FontFamily.body,
   },
   deleteTab: {
     opacity: 0.8,
   },
   deleteText: {
-    color: "#FF453A", // System red color for delete
+    color: "#FF453A",
   },
+  icon: {
+    color: Color.orangeDarkTextHeading,
+  },
+  iconSpaceBlock: {
+    paddingVertical: 8,
+  }
 });
 
 export default ArchiveScreen;
