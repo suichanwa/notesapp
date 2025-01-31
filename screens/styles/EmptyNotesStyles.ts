@@ -36,7 +36,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     bottom: 0,
     left: 0,
-    right: 0
+    right: 0,
   },
   navigationBar: {
     justifyContent: "space-between",
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
   icon: {
-    height: 24,24
+    height: 24,
     width: 24,
     overflow: "hidden",
   },

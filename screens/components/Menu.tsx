@@ -1,14 +1,13 @@
 import * as React from "react";
-import { useState } from "react";
 import { View, Text, TouchableOpacity, Modal, StyleSheet } from "react-native";
-import Editcontained from "../assets/editcontained.svg";
-import Colorswatch02 from "../assets/color-swatch-02.svg";
-import Chevronright from "../assets/chevronright.svg";
-import Box from "../assets/box.svg";
-import Settings from "../assets/settings.svg";
-import { Color, Padding, FontFamily, FontSize } from "../screens/styles/GlobalStyles";
+import Editcontained from "../../assets/editcontained.svg";
+import Colorswatch02 from "../../assets/color-swatch-02.svg";
+import Chevronright from "../../assets/chevronright.svg";
+import Box from "../../assets/box.svg";
+import Settings from "../../assets/settings.svg";
+import { Color, Padding, FontFamily, FontSize } from "../styles/GlobalStyles";
 
-const Menu = ({ menuVisible, toggleMenu }) => {
+const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
   return (
     <Modal visible={menuVisible} animationType="slide" transparent={true}>
       <View style={styles.menuContainer}>
@@ -33,10 +32,10 @@ const Menu = ({ menuVisible, toggleMenu }) => {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
-            onPress={() => console.log("View")}
+            onPress={toggleView}
           >
             <Text style={styles.label} numberOfLines={2}>
-              View
+              {isGridView ? "List View" : "Grid View"}
             </Text>
             <Chevronright width={24} height={24} />
           </TouchableOpacity>

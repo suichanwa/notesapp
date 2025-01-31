@@ -3,21 +3,21 @@ import { useState, useRef, useEffect } from "react";
 import {
   Text,
   View,
-  Image,
   TouchableOpacity,
   Modal,
   TextInput,
   Button,
   Animated,
   Easing,
-  FlatList,
   StyleSheet,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { SvgXml } from "react-native-svg";
-import Menu from "../components/Menu";
+import Menu from "./components/Menu";
+import AddNoteButton from "./components/AddNoteButton";
+import NoteList from "./components/NoteList";
 import modalStyles from "./styles/ModalStyles";
 
+// Import your SVG files
 import Leadingicon from "../assets/leadingIcon_.svg";
 import Trailingicon1 from "../assets/trailingIcon1_.svg";
 import Trailingicon2 from "../assets/trailingIcon2.svg";
@@ -26,20 +26,15 @@ import Checkcontained from "../assets/check-contained.svg";
 import Trailingicon21 from "../assets/trailingIcon2_.svg";
 import Lupa from "../assets/lupa.svg";
 import Filter from "../assets/filter.svg";
-import Editcontained from "../assets/editcontained.svg";
-import Colorswatch02 from "../assets/color-swatch-02.svg";
-import Chevronright from "../assets/chevronright.svg";
-import Box from "../assets/box.svg";
-import Settings from "../assets/settings.svg";
 
 import styles from "./styles/EmptyNotesStyles.ts";
-import { Color, Padding, FontFamily, FontSize } from "./styles/GlobalStyles";
 
 const HomeScreen = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [note, setNote] = useState("");
   const [notes, setNotes] = useState([]);
   const [menuVisible, setMenuVisible] = useState(false);
+  const [isGridView, setIsGridView] = useState(true);
   const scaleValue = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -77,6 +72,10 @@ const HomeScreen = () => {
     setMenuVisible(!menuVisible);
   };
 
+  const toggleView = () => {
+    setIsGridView(!isGridView);
+  };
+
   const openModal = () => {
     setModalVisible(true);
     Animated.timing(scaleValue, {
@@ -99,7 +98,12 @@ const HomeScreen = () => {
   return (
     <View style={[styles.emptyNotes, styles.barBg]}>
       {/* Burger Menu */}
-      <Menu menuVisible={menuVisible} toggleMenu={toggleMenu} />
+      <Menu
+        menuVisible={menuVisible}
+        toggleMenu={toggleMenu}
+        toggleView={toggleView}
+        isGridView={isGridView}
+      />
 
       <View style={[styles.headerNavigationBarWithTit, styles.barBg]}>
         <View style={styles.navigationBar}>
@@ -127,43 +131,8 @@ const HomeScreen = () => {
         </View>
       </View>
       <View style={[styles.mainContent, styles.mainContentPosition]}>
-        <TouchableOpacity
-          style={[styles.floatingActionButtonAtom, styles.mainContentPosition]}
-          onPress={openModal}
-        >
-          <Image
-            source={require("../assets/Plus.png")}
-            style={styles.plusIcon}
-          />
-          <Text style={styles.addNote}>Add Note</Text>
-        </TouchableOpacity>
-        <View
-          style={[
-            styles.addNotesPana1Parent,
-            styles.addNotesPana1ParentPosition,
-          ]}
-        >
-          {notes.length === 0 ? (
-            <>
-              <Text style={[styles.nothingHere, styles.notesTypo]}>
-                Nothing here: (
-              </Text>
-              <Text style={styles.thereAreNo}>
-                There are no available notes yet, it’s time to create one!
-              </Text>
-            </>
-          ) : (
-            <FlatList
-              data={notes}
-              keyExtractor={(item, index) => index.toString()}
-              renderItem={({ item }) => (
-                <View style={noteStyles.noteItem}>
-                  <Text style={noteStyles.noteText}>{item}</Text>
-                </View>
-              )}
-            />
-          )}
-        </View>
+        <AddNoteButton onPress={openModal} />
+        <NoteList notes={notes} isGridView={isGridView} />
       </View>
       <View
         style={[
@@ -231,17 +200,5 @@ const HomeScreen = () => {
     </View>
   );
 };
-
-const noteStyles = StyleSheet.create({
-  noteItem: {
-    backgroundColor: Color.orangeDarkSurface,
-    padding: 10,
-    marginVertical: 8,
-    borderRadius: 5,
-  },
-  noteText: {
-    color: Color.orangeDarkTextHeading,
-  },
-});
 
 export default HomeScreen;
