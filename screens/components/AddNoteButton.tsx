@@ -18,9 +18,9 @@ const AddNoteButton = ({ onPress }) => {
 
 const styles = StyleSheet.create({
   floatingActionButtonAtom: {
-    position: 'absolute',
+    position: 'absolute', // This is the actual style being applied
     right: 16,
-    bottom: 16,
+    bottom: 90, // This is the value we need to change
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Color.orangeDarkAccent,
