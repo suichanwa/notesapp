@@ -5,6 +5,7 @@ import { useFonts } from "expo-font";
 import HomeScreen from "./screens/HomeScreen";
 import SelectItems from "./screens/SelectItems";
 import ArchiveScreen from "./screens/ArchiveScreen";
+import CalendarScreen from "./screens/CalendarScreen";
 
 const Stack = createNativeStackNavigator();
 
@@ -26,6 +27,7 @@ const App = () => {
         <Stack.Screen name="HomeScreen" component={HomeScreen} />
         <Stack.Screen name="SelectItems" component={SelectItems} />
         <Stack.Screen name="ArchiveScreen" component={ArchiveScreen} />
+          <Stack.Screen name="CalendarScreen" component={CalendarScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

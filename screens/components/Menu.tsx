@@ -5,6 +5,7 @@ import Colorswatch02 from "../../assets/color-swatch-02.svg";
 import Chevronright from "../../assets/chevronright.svg";
 import Box from "../../assets/box.svg";
 import Settings from "../../assets/settings.svg";
+import Calendar from "../../assets/Calendar.svg"; // Import Calendar icon
 import { Color, Padding, FontFamily, FontSize } from "../styles/GlobalStyles";
 import { useNavigation } from "@react-navigation/native";
 
@@ -44,12 +45,27 @@ const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
-            onPress={() => navigation.navigate("ArchiveScreen")} // Navigate to ArchiveScreen
+            onPress={() => {
+              navigation.navigate("ArchiveScreen");
+              toggleMenu();
+            }}
           >
             <Text style={styles.label} numberOfLines={2}>
               Archived
             </Text>
             <Box width={24} height={24} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowFlexBox]}
+            onPress={() => {
+              navigation.navigate("CalendarScreen");
+              toggleMenu();
+            }}
+          >
+            <Text style={styles.label} numberOfLines={2}>
+              Calendar
+            </Text>
+            <Calendar width={24} height={24} />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
@@ -121,13 +137,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: Padding.p_base,
   },
   closeButton: {
-    backgroundColor: "blue",
-    padding: 10,
-    marginTop: 20,
+    position: 'absolute',
+    top: 60,
+    left: 16,
+    backgroundColor: Color.orangeDarkAccent,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 4,
   },
   closeButtonText: {
-    color: "white",
-    textAlign: "center",
+    color: Color.orangeDarkTextHeading,
+    fontFamily: FontFamily.body,
+    fontSize: FontSize.body_size,
   },
 });
 
