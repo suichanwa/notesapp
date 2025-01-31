@@ -5,6 +5,10 @@ import NoteList from "./components/NoteList";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Color, Padding, FontFamily, FontSize } from "./styles/GlobalStyles";
 import Editcontained from "../assets/editcontained.svg";
+import Lock01 from "../assets/Lock.svg";
+import Checkcontained from "../assets/check-contained.svg";
+import Trailingicon2 from "../assets/trailingIcon2.svg";
+import Trailingicon21 from "../assets/trailingIcon2_.svg";
 
 const SavedScreen = () => {
   const navigation = useNavigation();
@@ -58,7 +62,6 @@ const SavedScreen = () => {
           const savedNotes = await AsyncStorage.getItem("notes");
           let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
           
-          // Remove saved flag from selected notes
           selectedNotes.forEach(index => {
             const noteToUnsave = { ...updatedNotes[index], isSaved: false };
             allNotes = allNotes.map(note => 
@@ -66,7 +69,6 @@ const SavedScreen = () => {
             );
           });
 
-          // Filter out unsaved notes from the saved view
           const remainingSavedNotes = updatedNotes.filter((_, index) => 
             !selectedNotes.includes(index)
           );
@@ -141,20 +143,44 @@ const SavedScreen = () => {
         />
       </View>
 
+      <View style={styles.bottomTabBarWithLabels}>
+        <View style={styles.tabs}>
+          <TouchableOpacity 
+            style={styles.tab1}
+            onPress={() => navigation.navigate("HomeScreen")}
+          >
+            <Trailingicon21 width={24} height={24} style={styles.icon} />
+            <Text style={[styles.tabText, styles.tabTextNormal]}>Notes</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tab1}>
+            <Checkcontained width={24} height={24} style={styles.icon} />
+            <Text style={[styles.tabText, styles.tabTextNormal]}>To-Dos</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tab1}>
+            <Lock01 width={24} height={24} style={styles.icon} />
+            <Text style={[styles.tabText, styles.tabTextNormal]}>Locked</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.tab1}>
+            <Trailingicon2 width={24} height={24} style={styles.iconActive} />
+            <Text style={[styles.tabText, styles.tabTextActive]}>Saved</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
       {selectionMode && notes.length > 0 && (
-        <View style={styles.bottomTabBarWithLabels}>
-          <View style={styles.tabs}>
+        <View style={styles.actionBar}>
+          <View style={styles.actionTabs}>
             <TouchableOpacity 
-              style={styles.tab}
+              style={styles.actionTab}
               onPress={() => handleAction('unsave')}
             >
-              <Text style={styles.tabText}>Remove</Text>
+              <Text style={styles.actionText}>Remove</Text>
             </TouchableOpacity>
             <TouchableOpacity 
-              style={[styles.tab, styles.deleteTab]}
+              style={[styles.actionTab, styles.deleteTab]}
               onPress={() => handleAction('delete')}
             >
-              <Text style={[styles.tabText, styles.deleteText]}>Delete</Text>
+              <Text style={[styles.actionText, styles.deleteText]}>Delete</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -213,22 +239,65 @@ const styles = StyleSheet.create({
     padding: Padding.p_base,
   },
   bottomTabBarWithLabels: {
-    padding: Padding.p_base,
     backgroundColor: Color.orangeDarkBg,
     borderTopWidth: 1,
     borderTopColor: Color.colorDimgray,
+    paddingBottom: 10,
   },
   tabs: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+  },
+  tab1: {
+    height: 60,
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabText: {
+    fontSize: FontSize.captions_size,
+    fontFamily: FontFamily.captions,
+    fontWeight: "500",
+    textAlign: "center",
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+  },
+  tabTextNormal: {
+    color: Color.orangeDarkTextSecondary,
+  },
+  tabTextActive: {
+    color: Color.orangeDarkAccent,
+  },
+  icon: {
+    color: Color.orangeDarkTextSecondary,
+  },
+  iconActive: {
+    color: Color.orangeDarkAccent,
+  },
+  actionBar: {
+    position: 'absolute',
+    bottom: 70,
+    left: 0,
+    right: 0,
+    backgroundColor: Color.orangeDarkBg,
+    borderTopWidth: 1,
+    borderTopColor: Color.colorDimgray,
+    padding: Padding.p_base,
+  },
+  actionTabs: {
     flexDirection: "row",
     justifyContent: "space-around",
     paddingBottom: 20,
   },
-  tab: {
+  actionTab: {
     alignItems: "center",
     paddingHorizontal: 20,
     paddingVertical: 10,
   },
-  tabText: {
+  actionText: {
     color: Color.orangeDarkTextHeading,
     fontSize: FontSize.body_size,
     fontFamily: FontFamily.body,
@@ -238,9 +307,6 @@ const styles = StyleSheet.create({
   },
   deleteText: {
     color: "#FF453A",
-  },
-  icon: {
-    color: Color.orangeDarkTextHeading,
   },
   iconSpaceBlock: {
     paddingVertical: 8,

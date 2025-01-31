@@ -1,11 +1,37 @@
 import * as React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Pushpin from "../../assets/push-pin.svg";
 import ThreeDots from "../../assets/three-dots.svg";
-import Bookmark from "../../assets/bookmark.svg";
+import BookmarkOutline from "../../assets/bookmark.svg";
+import BookmarkFilled from "../../assets/bookmarked.svg";
 import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
 
-const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect }) => {
+const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate }) => {
+  const [isBookmarked, setIsBookmarked] = React.useState(note.isSaved);
+
+  const handleBookmark = async () => {
+    try {
+      const savedNotes = await AsyncStorage.getItem("notes");
+      if (savedNotes) {
+        const allNotes = JSON.parse(savedNotes);
+        const updatedNotes = allNotes.map(n => 
+          n.id === note.id ? { ...n, isSaved: !n.isSaved } : n
+        );
+        await AsyncStorage.setItem("notes", JSON.stringify(updatedNotes));
+        setIsBookmarked(!isBookmarked);
+        onUpdate && onUpdate(updatedNotes);
+      }
+    } catch (error) {
+      console.error("Failed to toggle bookmark:", error);
+    }
+  };
+
+  // Update local state when note prop changes
+  React.useEffect(() => {
+    setIsBookmarked(note.isSaved);
+  }, [note.isSaved]);
+
   return (
     <TouchableOpacity 
       onPress={() => selectable && onSelect && onSelect()}
@@ -49,12 +75,23 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect }) => {
               <TouchableOpacity style={styles.actionButton}>
                 <ThreeDots width={20} height={20} color={Color.orangeDarkTextSecondary} />
               </TouchableOpacity>
-              <TouchableOpacity style={styles.actionButton}>
-                <Bookmark 
-                  width={20} 
-                  height={20} 
-                  color={note.isSaved ? Color.orangeDarkAccent : Color.orangeDarkTextSecondary} 
-                />
+              <TouchableOpacity 
+                style={styles.actionButton}
+                onPress={handleBookmark}
+              >
+                {isBookmarked ? (
+                  <BookmarkFilled 
+                    width={20} 
+                    height={20} 
+                    color={Color.orangeDarkAccent}
+                  />
+                ) : (
+                  <BookmarkOutline
+                    width={20} 
+                    height={20} 
+                    color={Color.orangeDarkTextSecondary}
+                  />
+                )}
               </TouchableOpacity>
             </View>
           </View>
