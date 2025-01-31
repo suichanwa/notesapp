@@ -4,6 +4,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { useFonts } from "expo-font";
 import HomeScreen from "./screens/HomeScreen";
 import SelectItems from "./screens/SelectItems";
+import ArchiveScreen from "./screens/ArchiveScreen";
 
 const Stack = createNativeStackNavigator();
 
@@ -24,6 +25,7 @@ const App = () => {
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         <Stack.Screen name="HomeScreen" component={HomeScreen} />
         <Stack.Screen name="SelectItems" component={SelectItems} />
+        <Stack.Screen name="ArchiveScreen" component={ArchiveScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

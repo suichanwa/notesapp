@@ -6,8 +6,11 @@ import Chevronright from "../../assets/chevronright.svg";
 import Box from "../../assets/box.svg";
 import Settings from "../../assets/settings.svg";
 import { Color, Padding, FontFamily, FontSize } from "../styles/GlobalStyles";
+import { useNavigation } from "@react-navigation/native";
 
 const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
+  const navigation = useNavigation();
+
   return (
     <Modal visible={menuVisible} animationType="slide" transparent={true}>
       <View style={styles.menuContainer}>
@@ -41,7 +44,7 @@ const Menu = ({ menuVisible, toggleMenu, toggleView, isGridView }) => {
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
-            onPress={() => console.log("Archived")}
+            onPress={() => navigation.navigate("ArchiveScreen")} // Navigate to ArchiveScreen
           >
             <Text style={styles.label} numberOfLines={2}>
               Archived

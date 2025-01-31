@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import Pushpin from "../../assets/push-pin.svg";
 import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
 
-const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect }) => {
+const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, archive }) => {
   return (
     <TouchableOpacity 
       onPress={() => selectable && onSelect && onSelect()}
