@@ -14,7 +14,7 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import Menu from "./components/Menu";
 import AddNoteButton from "./components/AddNoteButton";
 import NoteList from "./components/NoteList";
-import { Color } from "./styles/GlobalStyles";
+import { Color, FontFamily, FontSize } from "./styles/GlobalStyles";
 
 import Leadingicon from "../assets/leadingIcon_.svg";
 import Lupa from "../assets/lupa.svg";
@@ -160,19 +160,19 @@ const HomeScreen = () => {
           >
             <Leadingicon width={24} height={24} />
           </TouchableOpacity>
-          <Text style={[styles.notes, styles.notesTypo]} numberOfLines={1}>
-            Notes
-          </Text>
+          <Text style={styles.title}>Notes</Text>
           <View style={[styles.trailingIcon, styles.iconSpaceBlock]}>
             <TouchableOpacity
               onPress={() => console.log("Search icon clicked")}
+              style={styles.iconButton}
             >
-              <Lupa width={24} height={24} style={styles.iconWithMargin} />
+              <Lupa width={24} height={24} />
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => navigation.navigate("SelectItems")}
+              style={styles.iconButton}
             >
-              <Filter width={24} height={24} style={styles.iconWithMargin} />
+              <Filter width={24} height={24} />
             </TouchableOpacity>
           </View>
         </View>
@@ -186,26 +186,26 @@ const HomeScreen = () => {
         <AddNoteButton onPress={openModal} />
       </View>
 
-      <View style={[styles.bottomTabBarWithLabels, styles.addNotesPana1ParentPosition]}>
+      <View style={styles.bottomTabBarWithLabels}>
         <View style={styles.tabs}>
           <TouchableOpacity style={styles.tab1}>
-            <Trailingicon21 width={24} height={24} style={styles.icon} />
-            <Text style={[styles.notes1, styles.archiveTypo]}>Notes</Text>
+            <Trailingicon21 width={24} height={24} style={styles.iconActive} />
+            <Text style={[styles.tabText, styles.tabTextActive]}>Notes</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.tab1}>
             <Checkcontained width={24} height={24} style={styles.icon} />
-            <Text style={[styles.archive, styles.archiveTypo]}>To-Dos</Text>
+            <Text style={[styles.tabText, styles.tabTextNormal]}>To-Dos</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.tab1}>
             <Lock01 width={24} height={24} style={styles.icon} />
-            <Text style={[styles.archive1, styles.archiveTypo]}>Locked</Text>
+            <Text style={[styles.tabText, styles.tabTextNormal]}>Locked</Text>
           </TouchableOpacity>
           <TouchableOpacity 
             style={styles.tab1}
             onPress={() => navigation.navigate("SavedScreen")}
           >
             <Trailingicon2 width={24} height={24} style={styles.icon} />
-            <Text style={[styles.archive2, styles.archiveTypo]}>Saved</Text>
+            <Text style={[styles.tabText, styles.tabTextNormal]}>Saved</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -265,5 +265,83 @@ const HomeScreen = () => {
     </View>
   );
 };
+
+const styles = StyleSheet.create({
+  // ... existing styles ...
+  navigationBar: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    padding: Padding.p_base,
+    paddingTop: 56,
+  },
+  leadingIcon: {
+    flex: 1,
+    alignItems: "flex-start",
+  },
+  trailingIcon: {
+    flex: 1,
+    alignItems: "flex-end",
+    flexDirection: "row",
+    justifyContent: "flex-end",
+  },
+  title: {
+    flex: 2,
+    textAlign: "center",
+    color: Color.orangeDarkTextHeading,
+    fontSize: FontSize.header5_size,
+    fontFamily: FontFamily.screenHeader,
+    fontWeight: "600",
+  },
+  iconButton: {
+    marginLeft: 24,
+  },
+  bottomTabBarWithLabels: {
+    backgroundColor: Color.orangeDarkBg,
+    borderTopWidth: 1,
+    borderTopColor: Color.colorDimgray,
+    paddingBottom: 10,
+  },
+  tabs: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-around",
+  },
+  tab1: {
+    height: 60,
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tabText: {
+    fontSize: FontSize.captions_size,
+    fontFamily: FontFamily.captions,
+    fontWeight: "500",
+    textAlign: "center",
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+  },
+  tabTextNormal: {
+    color: Color.orangeDarkTextSecondary,
+  },
+  tabTextActive: {
+    color: Color.orangeDarkAccent,
+  },
+  icon: {
+    color: Color.orangeDarkTextSecondary,
+  },
+  iconActive: {
+    color: Color.orangeDarkAccent,
+  },
+  headerNavigationBarWithTit: {
+    height: 104,
+    zIndex: 2,
+  },
+  iconSpaceBlock: {
+    paddingVertical: 8,
+  }
+});
 
 export default HomeScreen;
