@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
   icon: {
-    height: 24,
+    height: 24,24
     width: 24,
     overflow: "hidden",
   },

@@ -1,0 +1,132 @@
+import * as React from "react";
+import { useState } from "react";
+import { View, Text, TouchableOpacity, Modal, StyleSheet } from "react-native";
+import Editcontained from "../assets/editcontained.svg";
+import Colorswatch02 from "../assets/color-swatch-02.svg";
+import Chevronright from "../assets/chevronright.svg";
+import Box from "../assets/box.svg";
+import Settings from "../assets/settings.svg";
+import { Color, Padding, FontFamily, FontSize } from "../screens/styles/GlobalStyles";
+
+const Menu = ({ menuVisible, toggleMenu }) => {
+  return (
+    <Modal visible={menuVisible} animationType="slide" transparent={true}>
+      <View style={styles.menuContainer}>
+        <View style={[styles.menuContent, styles.menuBorder]}>
+          <TouchableOpacity
+            style={[styles.row, styles.rowFlexBox]}
+            onPress={() => console.log("Edit")}
+          >
+            <Text style={styles.label} numberOfLines={2}>
+              Edit
+            </Text>
+            <Editcontained width={24} height={24} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowFlexBox]}
+            onPress={() => console.log("Theme")}
+          >
+            <Text style={styles.label} numberOfLines={2}>
+              Theme
+            </Text>
+            <Colorswatch02 width={24} height={24} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowFlexBox]}
+            onPress={() => console.log("View")}
+          >
+            <Text style={styles.label} numberOfLines={2}>
+              View
+            </Text>
+            <Chevronright width={24} height={24} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowFlexBox]}
+            onPress={() => console.log("Archived")}
+          >
+            <Text style={styles.label} numberOfLines={2}>
+              Archived
+            </Text>
+            <Box width={24} height={24} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.row, styles.rowFlexBox]}
+            onPress={() => console.log("Settings")}
+          >
+            <Text style={styles.label} numberOfLines={2}>
+              Settings
+            </Text>
+            <Settings width={24} height={24} />
+          </TouchableOpacity>
+        </View>
+        <TouchableOpacity style={styles.closeButton} onPress={toggleMenu}>
+          <Text style={styles.closeButtonText}>Close</Text>
+        </TouchableOpacity>
+      </View>
+    </Modal>
+  );
+};
+
+const styles = StyleSheet.create({
+  menuContainer: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    justifyContent: "flex-start",
+    alignItems: "flex-start",
+  },
+  menuContent: {
+    top: 108,
+    left: 16,
+    width: 180,
+    zIndex: 3,
+    borderColor: Color.colorDarkgray,
+    borderRadius: 8,
+    borderWidth: 1,
+    position: "absolute",
+    backgroundColor: Color.orangeDarkBg,
+  },
+  menuBorder: {
+    borderWidth: 1,
+    borderStyle: "solid",
+    overflow: "hidden",
+  },
+  rowFlexBox: {
+    paddingHorizontal: Padding.p_base,
+    alignItems: "center",
+    flexDirection: "row",
+    alignSelf: "stretch",
+  },
+  label: {
+    letterSpacing: 0,
+    lineHeight: 22,
+    display: "flex",
+    textAlign: "left",
+    color: Color.orangeDarkTextHeading,
+    fontSize: FontSize.header5_size,
+    fontFamily: FontFamily.body,
+    alignItems: "center",
+    alignSelf: "stretch",
+    overflow: "hidden",
+    flex: 1,
+  },
+  row: {
+    backgroundColor: Color.orangeDarkSystem,
+    borderBottomWidth: 0.5,
+    height: 44,
+    paddingVertical: 0,
+    borderColor: Color.colorDarkgray,
+    borderStyle: "solid",
+    paddingHorizontal: Padding.p_base,
+  },
+  closeButton: {
+    backgroundColor: "blue",
+    padding: 10,
+    marginTop: 20,
+  },
+  closeButtonText: {
+    color: "white",
+    textAlign: "center",
+  },
+});
+
+export default Menu;

@@ -17,6 +17,10 @@ export const Color = {
   orangeDarkTextHeading: "#f6edeb",
   orangeDarkTextSecondary: "rgba(250, 236, 232, 0.62)",
   orangeDarkAccent: "#e2340d",
+  orangeDarkSystem: "#201d1d",
+  orangeDarkSurface: "#100e0d",
+  colorDimgray: "rgba(105, 90, 86, 0.2)",
+  colorDarkgray: "rgba(163, 163, 163, 0.2)",
 };
 /* Gaps */
 export const Gap = {
@@ -28,4 +32,9 @@ export const Padding = {
   p_9xs: 4,
   p_base: 16,
   p_5xs: 8,
+};
+
+export const Border = {
+  br_3xs: 10,
+  br_xs: 12,
 };
