@@ -6,18 +6,17 @@ import {
   TouchableOpacity,
   Modal,
   TextInput,
-  Button,
   Animated,
   Easing,
-  StyleSheet,
 } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { useNavigation } from "@react-navigation/native";
 import Menu from "./components/Menu";
 import AddNoteButton from "./components/AddNoteButton";
 import NoteList from "./components/NoteList";
-import modalStyles from "./styles/ModalStyles";
+import { Color } from "./styles/GlobalStyles";
 
-// Import your SVG files
+// Import SVG files 
 import Leadingicon from "../assets/leadingIcon_.svg";
 import Trailingicon1 from "../assets/trailingIcon1_.svg";
 import Trailingicon2 from "../assets/trailingIcon2.svg";
@@ -27,15 +26,18 @@ import Trailingicon21 from "../assets/trailingIcon2_.svg";
 import Lupa from "../assets/lupa.svg";
 import Filter from "../assets/filter.svg";
 
-import styles from "./styles/EmptyNotesStyles.ts";
+import styles from "./styles/EmptyNotesStyles";
+import modalStyles from "./styles/ModalStyles";
 
 const HomeScreen = () => {
   const [modalVisible, setModalVisible] = useState(false);
-  const [note, setNote] = useState("");
+  const [noteTitle, setNoteTitle] = useState("");
+  const [noteContent, setNoteContent] = useState("");
   const [notes, setNotes] = useState([]);
   const [menuVisible, setMenuVisible] = useState(false);
   const [isGridView, setIsGridView] = useState(true);
   const scaleValue = useRef(new Animated.Value(0)).current;
+  const navigation = useNavigation();
 
   useEffect(() => {
     loadNotes();
@@ -60,12 +62,26 @@ const HomeScreen = () => {
     }
   };
 
-  const handleSave = () => {
-    const newNotes = [...notes, note];
-    setNotes(newNotes);
-    saveNotes(newNotes);
-    setNote("");
-    setModalVisible(false);
+  const handleSave = async () => {
+    if (!noteTitle.trim() && !noteContent.trim()) return;
+
+    const newNote = {
+      id: Date.now(),
+      title: noteTitle.trim() || "Untitled",
+      content: noteContent.trim(),
+      createdAt: new Date().toISOString(),
+      isPinned: false,
+      isLocked: false,
+      isSaved: false
+    };
+
+    const updatedNotes = [...notes, newNote];
+    setNotes(updatedNotes);
+    await saveNotes(updatedNotes);
+    
+    setNoteTitle("");
+    setNoteContent("");
+    closeModal();
   };
 
   const toggleMenu = () => {
@@ -92,12 +108,15 @@ const HomeScreen = () => {
       duration: 300,
       easing: Easing.in(Easing.ease),
       useNativeDriver: true,
-    }).start(() => setModalVisible(false));
+    }).start(() => {
+      setModalVisible(false);
+      setNoteTitle("");
+      setNoteContent("");
+    });
   };
 
   return (
     <View style={[styles.emptyNotes, styles.barBg]}>
-      {/* Burger Menu */}
       <Menu
         menuVisible={menuVisible}
         toggleMenu={toggleMenu}
@@ -123,49 +142,34 @@ const HomeScreen = () => {
               <Lupa width={24} height={24} style={styles.iconWithMargin} />
             </TouchableOpacity>
             <TouchableOpacity
-              onPress={() => console.log("Filter icon clicked")}
+              onPress={() => navigation.navigate("SelectItems")}
             >
               <Filter width={24} height={24} style={styles.iconWithMargin} />
             </TouchableOpacity>
           </View>
         </View>
       </View>
+
       <View style={[styles.mainContent, styles.mainContentPosition]}>
-        <AddNoteButton onPress={openModal} />
         <NoteList notes={notes} isGridView={isGridView} />
+        <AddNoteButton onPress={openModal} />
       </View>
-      <View
-        style={[
-          styles.bottomTabBarWithLabels,
-          styles.addNotesPana1ParentPosition,
-        ]}
-      >
+
+      <View style={[styles.bottomTabBarWithLabels, styles.addNotesPana1ParentPosition]}>
         <View style={styles.tabs}>
-          <TouchableOpacity
-            style={styles.tab1}
-            onPress={() => console.log("Notes tab clicked")}
-          >
+          <TouchableOpacity style={styles.tab1}>
             <Trailingicon21 width={24} height={24} style={styles.icon} />
             <Text style={[styles.notes1, styles.archiveTypo]}>Notes</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.tab1}
-            onPress={() => console.log("To-Dos tab clicked")}
-          >
+          <TouchableOpacity style={styles.tab1}>
             <Checkcontained width={24} height={24} style={styles.icon} />
             <Text style={[styles.archive, styles.archiveTypo]}>To-Dos</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.tab1}
-            onPress={() => console.log("Locked tab clicked")}
-          >
+          <TouchableOpacity style={styles.tab1}>
             <Lock01 width={24} height={24} style={styles.icon} />
             <Text style={[styles.archive1, styles.archiveTypo]}>Locked</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.tab1}
-            onPress={() => console.log("Saved tab clicked")}
-          >
+          <TouchableOpacity style={styles.tab1}>
             <Trailingicon2 width={24} height={24} style={styles.icon} />
             <Text style={[styles.archive2, styles.archiveTypo]}>Saved</Text>
           </TouchableOpacity>
@@ -187,13 +191,42 @@ const HomeScreen = () => {
           >
             <Text style={modalStyles.modalText}>Add Note</Text>
             <TextInput
-              style={modalStyles.input}
-              placeholder="Enter your note here"
-              value={note}
-              onChangeText={setNote}
+              style={modalStyles.titleInput}
+              placeholder="Note Title"
+              placeholderTextColor={Color.orangeDarkTextSecondary}
+              value={noteTitle}
+              onChangeText={setNoteTitle}
+              selectionColor={Color.orangeDarkAccent}
             />
-            <Button title="Save" onPress={handleSave} />
-            <Button title="Cancel" onPress={closeModal} />
+            <TextInput
+              style={modalStyles.contentInput}
+              placeholder="Enter your note here"
+              placeholderTextColor={Color.orangeDarkTextSecondary}
+              value={noteContent}
+              onChangeText={setNoteContent}
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+              selectionColor={Color.orangeDarkAccent}
+            />
+            <View style={modalStyles.buttonContainer}>
+              <TouchableOpacity 
+                style={[modalStyles.button, modalStyles.cancelButton]} 
+                onPress={closeModal}
+              >
+                <Text style={[modalStyles.buttonText, { color: Color.orangeDarkTextHeading }]}>
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity 
+                style={[modalStyles.button, modalStyles.saveButton]}
+                onPress={handleSave}
+              >
+                <Text style={[modalStyles.buttonText, modalStyles.saveButtonText]}>
+                  Save
+                </Text>
+              </TouchableOpacity>
+            </View>
           </Animated.View>
         </View>
       </Modal>

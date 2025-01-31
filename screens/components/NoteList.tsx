@@ -1,29 +1,37 @@
 import * as React from "react";
 import { View, Text, FlatList, StyleSheet } from "react-native";
-import { Color } from "../styles/GlobalStyles";
+import NoteCard from "./NoteCard";
+import { Color, Gap, Padding } from "../styles/GlobalStyles";
 
-const NoteList = ({ notes, isGridView }) => {
+const NoteList = ({ notes, isGridView, selectable, selectedNotes = [], onSelectNote }) => {
   return (
     <View style={styles.container}>
       {notes.length === 0 ? (
         <>
           <Text style={styles.nothingHere}>Nothing here: (</Text>
           <Text style={styles.thereAreNo}>
-            There are no available notes yet, it’s time to create one!
+            There are no available notes yet, it's time to create one!
           </Text>
         </>
       ) : (
-        <FlatList
-          data={notes}
-          keyExtractor={(item, index) => index.toString()}
-          numColumns={isGridView ? 2 : 1}
-          key={isGridView ? 'grid' : 'list'} // Change key to force re-render
-          renderItem={({ item }) => (
-            <View style={[styles.noteItem, isGridView && styles.gridItem]}>
-              <Text style={styles.noteText}>{item}</Text>
-            </View>
-          )}
-        />
+        <View style={styles.newsTwoCardMediumHorizontaParent}>
+          <FlatList
+            data={notes}
+            keyExtractor={(item, index) => index.toString()}
+            numColumns={isGridView ? 2 : 1}
+            key={isGridView ? 'grid' : 'list'}
+            contentContainerStyle={styles.listContainer}
+            renderItem={({ item, index }) => (
+              <NoteCard 
+                note={item} 
+                isGridView={isGridView}
+                selectable={selectable}
+                isSelected={selectedNotes.includes(index)}
+                onSelect={() => onSelectNote && onSelectNote(index)}
+              />
+            )}
+          />
+        </View>
       )}
     </View>
   );
@@ -32,7 +40,16 @@ const NoteList = ({ notes, isGridView }) => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    alignItems: "center",
+    width: '100%',
+  },
+  listContainer: {
+    padding: Padding.p_base,
+  },
+  newsTwoCardMediumHorizontaParent: {
+    zIndex: 0,
+    flexDirection: "row",
+    alignSelf: "stretch",
+    flex: 1,
   },
   nothingHere: {
     fontSize: 24,
@@ -48,20 +65,6 @@ const styles = StyleSheet.create({
     color: "rgba(250, 236, 232, 0.62)",
     textAlign: "center",
     alignSelf: "stretch",
-  },
-  noteItem: {
-    backgroundColor: Color.orangeDarkSurface,
-    padding: 10,
-    marginVertical: 8,
-    borderRadius: 5,
-    flex: 1,
-    margin: 4,
-  },
-  gridItem: {
-    flex: 0.5,
-  },
-  noteText: {
-    color: Color.orangeDarkTextHeading,
   },
 });
 
