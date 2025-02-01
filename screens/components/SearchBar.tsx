@@ -1,10 +1,10 @@
 import * as React from 'react';
-import { 
-  View, 
-  TextInput, 
-  TouchableOpacity, 
-  StyleSheet, 
-  Animated 
+import {
+  View,
+  TextInput,
+  TouchableOpacity,
+  StyleSheet,
+  Animated
 } from 'react-native';
 import { Color, FontFamily, FontSize, Border } from '../styles/GlobalStyles';
 import Lupa from "../../assets/lupa.svg";
@@ -29,20 +29,23 @@ const SearchBar: React.FC<SearchBarProps> = ({
   React.useEffect(() => {
     Animated.timing(animation, {
       toValue: isVisible ? 1 : 0,
-      duration: 200,
+      duration: 300,
       useNativeDriver: false,
     }).start();
   }, [isVisible]);
 
-  const width = animation.interpolate({
+  const containerWidth = animation.interpolate({
     inputRange: [0, 1],
     outputRange: ['0%', '100%']
   });
 
-  if (!isVisible) return null;
+  const opacity = animation.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, 1]
+  });
 
   return (
-    <Animated.View style={[styles.container, { width }]}>
+    <Animated.View style={[styles.container, { width: containerWidth, opacity }]}>
       <View style={styles.searchContainer}>
         <Lupa width={20} height={20} style={styles.searchIcon} />
         <TextInput
@@ -51,14 +54,11 @@ const SearchBar: React.FC<SearchBarProps> = ({
           placeholderTextColor={Color.orangeDarkTextSecondary}
           value={searchQuery}
           onChangeText={onSearchChange}
-          autoFocus
+          autoFocus={isVisible}
           selectionColor={Color.orangeDarkAccent}
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity 
-            onPress={() => onSearchChange('')}
-            style={styles.clearButton}
-          >
+          <TouchableOpacity onPress={() => onSearchChange('')} style={styles.clearButton}>
             <View style={styles.clearIcon}>
               <View style={[styles.clearIconLine, styles.clearIconLine1]} />
               <View style={[styles.clearIconLine, styles.clearIconLine2]} />
@@ -80,6 +80,13 @@ const styles = StyleSheet.create({
     zIndex: 1000,
     paddingHorizontal: 16,
     paddingVertical: 8,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 2,
   },
   searchContainer: {
     flexDirection: 'row',
@@ -89,7 +96,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Color.colorDimgray,
     paddingHorizontal: 12,
-    height: 40,
+    height: 45,
   },
   searchIcon: {
     color: Color.orangeDarkTextSecondary,
@@ -100,7 +107,6 @@ const styles = StyleSheet.create({
     color: Color.orangeDarkTextHeading,
     fontSize: FontSize.body_size,
     fontFamily: FontFamily.body,
-    padding: 0,
   },
   clearButton: {
     padding: 8,

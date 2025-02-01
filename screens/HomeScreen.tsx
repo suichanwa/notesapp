@@ -87,10 +87,10 @@ const HomeScreen = () => {
 
   const loadNotes = async () => {
     try {
-      const savedNotes = await AsyncStorage.getItem("notes");
-      if (savedNotes) {
-        const allNotes = JSON.parse(savedNotes);
-        const nonArchivedNotes = allNotes.filter(note => !note.isArchived);
+      const storedNotes = await AsyncStorage.getItem("notes");
+      if (storedNotes) {
+        const parsedNotes = JSON.parse(storedNotes);
+        const nonArchivedNotes = parsedNotes.filter((note) => !note.isArchived);
         setNotes(nonArchivedNotes);
       }
     } catch (error) {
@@ -142,6 +142,12 @@ const HomeScreen = () => {
       console.error('Failed to save view preference:', error);
     }
   };
+
+  const displayedNotes = React.useMemo(() => {
+    const pinned = filteredNotes.filter((note) => note.isPinned);
+    const unpinned = filteredNotes.filter((note) => !note.isPinned);
+    return [...pinned, ...unpinned];
+  }, [filteredNotes]); 
 
   const openModal = (initialDate = null) => {
     setModalVisible(true);
@@ -389,6 +395,7 @@ const styles = StyleSheet.create({
     fontSize: FontSize.header5_size,
     fontFamily: FontFamily.screenHeader,
     fontWeight: "600",
+    fontSize: 20,
   },
   iconButton: {
     marginLeft: 24,
