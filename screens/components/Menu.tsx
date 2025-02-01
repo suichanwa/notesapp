@@ -18,10 +18,37 @@ const Menu = ({ menuVisible, toggleMenu, currentView, onViewChange }) => {
     { id: 'list', label: 'List View', icon: ViewList }
   ];
 
-  const handleViewChange = (viewId) => {
-    onViewChange(viewId);
-    toggleMenu();
-  };
+  const renderViewSection = () => (
+    <View style={styles.menuSection}>
+      <Text style={styles.sectionHeader}>View</Text>
+      {views.map((view) => (
+        <TouchableOpacity
+          key={view.id}
+          style={[
+            styles.row,
+            styles.rowFlexBox,
+            currentView === view.id && styles.selectedRow
+          ]}
+          onPress={() => {
+            onViewChange(view.id);
+            toggleMenu();
+          }}
+        >
+          <Text style={[
+            styles.label,
+            currentView === view.id && styles.selectedLabel
+          ]}>
+            {view.label}
+          </Text>
+          <view.icon 
+            width={24} 
+            height={24} 
+            style={currentView === view.id ? styles.selectedIcon : undefined}
+          />
+        </TouchableOpacity>
+      ))}
+    </View>
+  );
 
   return (
     <Modal visible={menuVisible} animationType="slide" transparent={true}>
@@ -36,33 +63,8 @@ const Menu = ({ menuVisible, toggleMenu, currentView, onViewChange }) => {
             </Text>
             <Editcontained width={24} height={24} />
           </TouchableOpacity>
-
-          <View style={styles.menuSection}>
-            <Text style={styles.sectionHeader}>View</Text>
-            {views.map((view) => (
-              <TouchableOpacity
-                key={view.id}
-                style={[
-                  styles.row,
-                  styles.rowFlexBox,
-                  currentView === view.id && styles.selectedRow
-                ]}
-                onPress={() => handleViewChange(view.id)}
-              >
-                <Text style={[
-                  styles.label,
-                  currentView === view.id && styles.selectedLabel
-                ]}>
-                  {view.label}
-                </Text>
-                <view.icon 
-                  width={24} 
-                  height={24} 
-                  style={currentView === view.id ? { color: Color.orangeDarkBg } : undefined}
-                />
-              </TouchableOpacity>
-            ))}
-          </View>
+          
+          {renderViewSection()}
 
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
@@ -102,7 +104,10 @@ const Menu = ({ menuVisible, toggleMenu, currentView, onViewChange }) => {
           
           <TouchableOpacity
             style={[styles.row, styles.rowFlexBox]}
-            onPress={() => console.log("Settings")}
+            onPress={() => {
+              navigation.navigate("SettingsScreen");
+              toggleMenu();
+            }}
           >
             <Text style={styles.label} numberOfLines={2}>
               Settings
@@ -110,12 +115,6 @@ const Menu = ({ menuVisible, toggleMenu, currentView, onViewChange }) => {
             <Settings width={24} height={24} />
           </TouchableOpacity>
         </View>
-        <TouchableOpacity 
-          style={styles.closeButton} 
-          onPress={toggleMenu}
-        >
-          <Text style={styles.closeButtonText}>Close</Text>
-        </TouchableOpacity>
       </View>
     </Modal>
   );
@@ -192,19 +191,8 @@ const styles = StyleSheet.create({
     color: Color.orangeDarkBg,
     fontWeight: '600',
   },
-  closeButton: {
-    position: 'absolute',
-    top: 60,
-    left: 16,
-    backgroundColor: Color.orangeDarkAccent,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 4,
-  },
-  closeButtonText: {
-    color: Color.orangeDarkTextHeading,
-    fontFamily: FontFamily.body,
-    fontSize: FontSize.body_size,
+  selectedIcon: {
+    color: Color.orangeDarkBg,
   }
 });
 

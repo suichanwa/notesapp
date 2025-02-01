@@ -15,6 +15,7 @@ import { useNavigation, useRoute } from "@react-navigation/native";
 import Menu from "./components/Menu";
 import AddNoteButton from "./components/AddNoteButton";
 import NoteList from "./components/NoteList";
+import SearchBar from "./components/SearchBar";
 import { Color, FontFamily, FontSize, Padding, Gap } from "./styles/GlobalStyles";
 
 import Leadingicon from "../assets/leadingIcon_.svg";
@@ -35,6 +36,24 @@ const HomeScreen = () => {
   const [menuVisible, setMenuVisible] = useState(false);
   const [isGridView, setIsGridView] = useState(true);
   const [currentView, setCurrentView] = useState('grid');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchVisible, setIsSearchVisible] = useState(false);
+  const [filteredNotes, setFilteredNotes] = useState(notes);
+
+  const handleSearch = (query: string) => {
+    setSearchQuery(query);
+    const filtered = notes.filter(note =>
+      note.title.toLowerCase().includes(query.toLowerCase()) ||
+      note.content.toLowerCase().includes(query.toLowerCase())
+    );
+    setFilteredNotes(filtered);
+  };
+
+  const handleCloseSearch = () => {
+    setIsSearchVisible(false);
+    setSearchQuery('');
+    setFilteredNotes(notes);
+  };
   const scaleValue = useRef(new Animated.Value(0)).current;
   const navigation = useNavigation();
   const route = useRoute();
@@ -49,6 +68,10 @@ const HomeScreen = () => {
       openModal(route.params.initialDate);
     }
   }, [route.params]);
+
+  useEffect(() => {
+    setFilteredNotes(notes);
+  }, [notes]);
 
   const loadViewPreference = async () => {
     try {
@@ -100,7 +123,7 @@ const HomeScreen = () => {
     const updatedNotes = [...notes, newNote];
     setNotes(updatedNotes);
     await saveNotes(updatedNotes);
-    
+
     setNoteTitle("");
     setNoteContent("");
     closeModal();
@@ -152,6 +175,17 @@ const HomeScreen = () => {
         onViewChange={handleViewChange}
       />
 
+      {/* Search Bar Container */}
+      <View style={styles.searchBarContainer}>
+        <SearchBar
+          isVisible={isSearchVisible}
+          searchQuery={searchQuery}
+          onSearchChange={handleSearch}
+          onClose={handleCloseSearch}
+        />
+      </View>
+
+      {/* Header */}
       <View style={[styles.headerNavigationBarWithTit, styles.barBg]}>
         <View style={styles.navigationBar}>
           <TouchableOpacity
@@ -163,7 +197,7 @@ const HomeScreen = () => {
           <Text style={styles.title}>Notes</Text>
           <View style={[styles.trailingIcon, styles.iconSpaceBlock]}>
             <TouchableOpacity
-              onPress={() => console.log("Search icon clicked")}
+              onPress={() => setIsSearchVisible(!isSearchVisible)}
               style={styles.iconButton}
             >
               <Lupa width={24} height={24} />
@@ -178,29 +212,40 @@ const HomeScreen = () => {
         </View>
       </View>
 
+      {/* Main Content */}
       <View style={[styles.mainContent, styles.mainContentPosition]}>
-        <NoteList 
-          notes={notes} 
+        <NoteList
+          notes={filteredNotes}
           isGridView={isGridView}
         />
         <AddNoteButton onPress={openModal} />
       </View>
 
+      {/* Bottom Tab Bar */}
       <View style={styles.bottomTabBarWithLabels}>
         <View style={styles.tabs}>
-          <TouchableOpacity style={styles.tab1}>
+          <TouchableOpacity
+            style={styles.tab1}
+            onPress={() => navigation.navigate("HomeScreen")}
+          >
             <Trailingicon21 width={24} height={24} style={styles.iconActive} />
             <Text style={[styles.tabText, styles.tabTextActive]}>Notes</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.tab1}>
+          <TouchableOpacity
+            style={styles.tab1}
+            onPress={() => navigation.navigate("TodosScreen")}
+          >
             <Checkcontained width={24} height={24} style={styles.icon} />
             <Text style={[styles.tabText, styles.tabTextNormal]}>To-Dos</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.tab1}>
+          <TouchableOpacity
+            style={styles.tab1}
+            onPress={() => navigation.navigate("LockedScreen")}
+          >
             <Lock01 width={24} height={24} style={styles.icon} />
             <Text style={[styles.tabText, styles.tabTextNormal]}>Locked</Text>
           </TouchableOpacity>
-          <TouchableOpacity 
+          <TouchableOpacity
             style={styles.tab1}
             onPress={() => navigation.navigate("SavedScreen")}
           >
@@ -210,6 +255,7 @@ const HomeScreen = () => {
         </View>
       </View>
 
+      {/* Add Note Modal */}
       <Modal
         animationType="none"
         transparent={true}
@@ -244,13 +290,13 @@ const HomeScreen = () => {
               selectionColor={Color.orangeDarkAccent}
             />
             <View style={modalStyles.buttonContainer}>
-              <TouchableOpacity 
-                style={[modalStyles.button, modalStyles.cancelButton]} 
+              <TouchableOpacity
+                style={[modalStyles.button, modalStyles.cancelButton]}
                 onPress={closeModal}
               >
                 <Text style={modalStyles.buttonText}>Cancel</Text>
               </TouchableOpacity>
-              <TouchableOpacity 
+              <TouchableOpacity
                 style={[modalStyles.button, modalStyles.saveButton]}
                 onPress={handleSave}
               >
@@ -267,6 +313,14 @@ const HomeScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  searchBarContainer: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    zIndex: 1000,
+    backgroundColor: 'transparent',
+  },
   container: {
     flex: 1,
     backgroundColor: Color.orangeDarkBg,
@@ -347,6 +401,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     width: '100%',
+    zIndex: 998,
   },
   tabs: {
     flexDirection: "row",
@@ -388,7 +443,7 @@ const styles = StyleSheet.create({
   floatingActionButtonAtom: {
     position: 'fixed',
     right: 16,
-    bottom: 160, // Increased from 120 to 160 to raise it higher
+    bottom: 160,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Color.orangeDarkAccent,

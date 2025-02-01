@@ -7,6 +7,9 @@ import SelectItems from "./screens/SelectItems";
 import ArchiveScreen from "./screens/ArchiveScreen";
 import CalendarScreen from "./screens/CalendarScreen";
 import SavedScreen from "./screens/SavedScreen";
+import SettingsScreen from "./screens/SettingsScreen";
+import TodosScreen from "./screens/TodosScreen";
+import LockedScreen from "./screens/LockedScreen";
 
 const Stack = createNativeStackNavigator();
 
@@ -30,6 +33,9 @@ const App = () => {
         <Stack.Screen name="ArchiveScreen" component={ArchiveScreen} />
         <Stack.Screen name="CalendarScreen" component={CalendarScreen} />
         <Stack.Screen name="SavedScreen" component={SavedScreen} />
+        <Stack.Screen name="SettingsScreen" component={SettingsScreen} />
+        <Stack.Screen name="TodosScreen" component={TodosScreen} />
+        <Stack.Screen name="LockedScreen" component={LockedScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

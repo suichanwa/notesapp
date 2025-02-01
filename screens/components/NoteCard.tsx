@@ -2,10 +2,10 @@ import * as React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Pushpin from "../../assets/push-pin.svg";
-import ThreeDots from "../../assets/three-dots.svg";
 import BookmarkOutline from "../../assets/bookmark.svg";
 import BookmarkFilled from "../../assets/bookmarked.svg";
-import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
+import ThreeDots from "../../assets/three-dots.svg";
+import { Color, Padding, FontFamily, FontSize, Border } from "../styles/GlobalStyles";
 
 const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate }) => {
   const [isBookmarked, setIsBookmarked] = React.useState(note.isSaved);
@@ -27,74 +27,68 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
     }
   };
 
-  // Update local state when note prop changes
-  React.useEffect(() => {
-    setIsBookmarked(note.isSaved);
-  }, [note.isSaved]);
+  const formatTime = (date) => {
+    return new Date(date).toLocaleTimeString([], { 
+      hour: '2-digit', 
+      minute: '2-digit' 
+    });
+  };
 
   return (
     <TouchableOpacity 
       onPress={() => selectable && onSelect && onSelect()}
       style={[
-        styles.newsCardBorder,
-        isGridView && styles.gridCard,
+        styles.cardContainer,
+        !isGridView && styles.listCard,
         isSelected && styles.selectedCard
       ]}
+      activeOpacity={0.7}
     >
       {selectable && (
         <View style={styles.radioContainer}>
-          <View style={[
-            styles.radioOuter,
-            isSelected && styles.radioOuterSelected
-          ]}>
+          <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
             {isSelected && <View style={styles.radioInner} />}
           </View>
         </View>
       )}
-      <View style={styles.cardLayout}>
-        <View style={styles.cardMetadata}>
-          <View style={styles.header}>
-            <Text style={[styles.hoursAgo, styles.groceryTypo]}>
-              {new Date(note.createdAt).toLocaleDateString()}
-            </Text>
-            {note.isPinned && <Pushpin style={styles.pushPinIcon} width={24} height={24} />}
-          </View>
-          
-          <View style={styles.cardTitle}>
-            <Text style={[styles.groceryList, styles.groceryTypo]} numberOfLines={2}>
-              {note.title || "Untitled"}
-            </Text>
-          </View>
-          
-          <Text style={styles.noteContent} numberOfLines={3}>
-            {note.content}
-          </Text>
 
-          <View style={styles.footer}>
-            <View style={styles.actions}>
-              <TouchableOpacity style={styles.actionButton}>
-                <ThreeDots width={20} height={20} color={Color.orangeDarkTextSecondary} />
-              </TouchableOpacity>
-              <TouchableOpacity 
-                style={styles.actionButton}
-                onPress={handleBookmark}
-              >
-                {isBookmarked ? (
-                  <BookmarkFilled 
-                    width={20} 
-                    height={20} 
-                    color={Color.orangeDarkAccent}
-                  />
-                ) : (
-                  <BookmarkOutline
-                    width={20} 
-                    height={20} 
-                    color={Color.orangeDarkTextSecondary}
-                  />
-                )}
-              </TouchableOpacity>
-            </View>
+      <View style={styles.cardContent}>
+        <View style={styles.cardHeader}>
+          <Text style={styles.timeStamp}>
+            {formatTime(note.createdAt)}
+          </Text>
+          <View style={styles.headerRight}>
+            {note.isPinned && <Pushpin style={styles.pinIcon} width={16} height={16} />}
+            <TouchableOpacity 
+              style={styles.menuButton}
+              onPress={() => console.log("Menu clicked")}
+            >
+              <ThreeDots width={20} height={20} style={styles.menuIcon} />
+            </TouchableOpacity>
           </View>
+        </View>
+
+        <View style={styles.titleContainer}>
+          <Text style={styles.title} numberOfLines={1}>
+            {note.title || "Untitled"}
+          </Text>
+        </View>
+
+        <Text style={styles.noteText} numberOfLines={2}>
+          {note.content}
+        </Text>
+
+        <View style={styles.cardFooter}>
+          <TouchableOpacity 
+            style={styles.bookmarkButton}
+            onPress={handleBookmark}
+          >
+            {isBookmarked ? (
+              <BookmarkFilled width={20} height={20} color={Color.orangeDarkAccent} />
+            ) : (
+              <BookmarkOutline width={20} height={20} color={Color.orangeDarkTextSecondary} />
+            )}
+          </TouchableOpacity>
         </View>
       </View>
     </TouchableOpacity>
@@ -102,91 +96,71 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
 };
 
 const styles = StyleSheet.create({
-  newsCardBorder: {
-    padding: Padding.p_xs,
-    borderWidth: 1,
-    borderColor: Color.colorDimgray,
-    borderStyle: "solid",
+  cardContainer: {
     backgroundColor: Color.orangeDarkSurface,
     borderRadius: Border.br_3xs,
-    overflow: "hidden",
-    flex: 1,
+    borderWidth: 1,
+    borderColor: Color.colorDimgray,
     margin: 4,
+    overflow: 'hidden',
   },
-  gridCard: {
-    flex: 0.5,
+  listCard: {
+    flexDirection: 'row',
+    marginBottom: 8,
+    marginHorizontal: 0,
   },
-  cardLayout: {
-    minHeight: 22,
-    gap: Gap.gap_sm,
-    paddingTop: Padding.p_base,
-    backgroundColor: Color.orangeDarkSurface,
-    alignSelf: "stretch",
+  cardContent: {
+    padding: 12,
+    flex: 1,
   },
-  cardMetadata: {
-    zIndex: 0,
-    minHeight: 22,
-    gap: Gap.gap_sm,
-    backgroundColor: Color.orangeDarkSurface,
-    alignSelf: "stretch",
-  },
-  header: {
+  cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 8,
   },
-  hoursAgo: {
-    color: Color.orangeDarkTextSecondary,
-    fontFamily: FontFamily.header5,
-    lineHeight: 20,
-    letterSpacing: -0.1,
-    fontSize: FontSize.body_size,
-  },
-  groceryTypo: {
-    fontFamily: FontFamily.header5,
-    textAlign: "left",
-    fontWeight: "600",
-  },
-  cardTitle: {
-    minWidth: 99,
-    alignItems: "flex-start",
-    marginBottom: 8,
-  },
-  groceryList: {
-    letterSpacing: -0.4,
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.header5_size,
-    overflow: "hidden",
-    flex: 1,
-  },
-  noteContent: {
-    color: Color.orangeDarkTextSecondary,
-    fontFamily: FontFamily.body,
-    lineHeight: 20,
-    letterSpacing: -0.1,
-    fontSize: FontSize.body_size,
-    textAlign: "left",
-    alignSelf: "stretch",
-    overflow: "hidden",
-    marginBottom: 12,
-  },
-  footer: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  actions: {
+  headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
   },
-  actionButton: {
+  timeStamp: {
+    color: Color.orangeDarkTextSecondary,
+    fontSize: FontSize.body_size, // Increased from captions_size
+    fontFamily: FontFamily.captions,
+  },
+  pinIcon: {
+    opacity: 0.6,
+    color: Color.orangeDarkTextSecondary,
+    marginRight: 8,
+  },
+  menuIcon: {
+    color: Color.orangeDarkTextSecondary,
+  },
+  menuButton: {
     padding: 4,
   },
-  pushPinIcon: {
-    opacity: 0.4,
+  titleContainer: {
+    marginBottom: 4,
+  },
+  title: {
+    color: Color.orangeDarkTextHeading,
+    fontSize: 18, // Increased from body_size
+    fontFamily: FontFamily.screenHeader,
+    fontWeight: '600',
+  },
+  noteText: {
+    color: Color.orangeDarkTextSecondary,
+    fontSize: 16, // Increased from body_size
+    fontFamily: FontFamily.body,
+    lineHeight: 22, // Increased from 20
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+  },
+  bookmarkButton: {
+    padding: 4,
   },
   selectedCard: {
     borderColor: Color.orangeDarkAccent,
@@ -194,9 +168,9 @@ const styles = StyleSheet.create({
   },
   radioContainer: {
     position: 'absolute',
-    top: 12,
-    right: 12,
-    zIndex: 2,
+    top: 8,
+    right: 8,
+    zIndex: 1,
   },
   radioOuter: {
     width: 20,

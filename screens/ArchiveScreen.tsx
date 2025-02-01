@@ -5,6 +5,9 @@ import NoteList from "./components/NoteList";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Color, Padding, FontFamily, FontSize } from "./styles/GlobalStyles";
 import Editcontained from "../assets/editcontained.svg";
+import Menu from "./components/Menu";
+import TabBar from "./components/TabBar";
+import Leadingicon from "../assets/leadingIcon_.svg";
 
 const ArchiveScreen = () => {
   const navigation = useNavigation();
@@ -12,17 +15,30 @@ const ArchiveScreen = () => {
   const [selectedNotes, setSelectedNotes] = React.useState([]);
   const [isGridView, setIsGridView] = React.useState(true);
   const [selectionMode, setSelectionMode] = React.useState(false);
+  const [menuVisible, setMenuVisible] = React.useState(false);
+  const [currentView, setCurrentView] = React.useState('grid');
 
-  // Load archived notes when screen is focused
+  const toggleMenu = () => {
+    setMenuVisible(!menuVisible);
+  };
+
+  const handleViewChange = async (newView) => {
+    setCurrentView(newView);
+    setIsGridView(newView === 'grid');
+    try {
+      await AsyncStorage.setItem('preferredView', newView);
+    } catch (error) {
+      console.error('Failed to save view preference:', error);
+    }
+  };
+
   React.useEffect(() => {
     const unsubscribe = navigation.addListener('focus', () => {
       loadArchivedNotes();
     });
-
     return unsubscribe;
   }, [navigation]);
 
-  // Also load on initial mount
   React.useEffect(() => {
     loadArchivedNotes();
   }, []);
@@ -32,10 +48,7 @@ const ArchiveScreen = () => {
       const savedNotes = await AsyncStorage.getItem("notes");
       if (savedNotes) {
         const allNotes = JSON.parse(savedNotes);
-        // Filter only archived notes
         const archivedNotes = allNotes.filter(note => note.isArchived);
-        console.log("All notes:", allNotes);
-        console.log("Archived notes:", archivedNotes);
         setNotes(archivedNotes);
       }
     } catch (error) {
@@ -64,7 +77,6 @@ const ArchiveScreen = () => {
           const savedNotes = await AsyncStorage.getItem("notes");
           let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
           
-          // Remove archived flag from selected notes and update them
           selectedNotes.forEach(index => {
             const noteToUnarchive = { ...updatedNotes[index], isArchived: false };
             allNotes = allNotes.map(note => 
@@ -72,15 +84,12 @@ const ArchiveScreen = () => {
             );
           });
 
-          // Filter out unarchived notes from the archive view
           const remainingArchivedNotes = updatedNotes.filter((_, index) => 
             !selectedNotes.includes(index)
           );
           
-          // Save all notes back to storage
           await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
           
-          // Update local state
           setNotes(remainingArchivedNotes);
           setSelectedNotes([]);
           setSelectionMode(false);
@@ -94,16 +103,11 @@ const ArchiveScreen = () => {
           const savedNotes = await AsyncStorage.getItem("notes");
           let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
           
-          // Get IDs of notes to delete
           const noteIdsToDelete = selectedNotes.map(index => notes[index].id);
-          
-          // Filter out deleted notes from all notes
           allNotes = allNotes.filter(note => !noteIdsToDelete.includes(note.id));
           
-          // Save updated notes
           await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
           
-          // Update local state
           const remainingNotes = updatedNotes.filter((_, index) => 
             !selectedNotes.includes(index)
           );
@@ -126,13 +130,20 @@ const ArchiveScreen = () => {
 
   return (
     <View style={[styles.archiveScreen, styles.barBg]}>
+      <Menu
+        menuVisible={menuVisible}
+        toggleMenu={toggleMenu}
+        currentView={currentView}
+        onViewChange={handleViewChange}
+      />
+
       <View style={[styles.headerNavigationBarWithTit, styles.barBg]}>
         <View style={styles.navigationBar}>
           <TouchableOpacity
             style={[styles.leadingIcon, styles.iconSpaceBlock]}
-            onPress={() => navigation.goBack()}
+            onPress={toggleMenu}
           >
-            <Text style={[styles.notes, styles.notesTypo]}>Back</Text>
+            <Leadingicon width={24} height={24} style={styles.icon} />
           </TouchableOpacity>
           <Text style={styles.title}>Archived Notes</Text>
           <TouchableOpacity
@@ -154,20 +165,22 @@ const ArchiveScreen = () => {
         />
       </View>
 
+      <TabBar activeTab="archive" />
+
       {selectionMode && notes.length > 0 && (
-        <View style={styles.bottomTabBarWithLabels}>
-          <View style={styles.tabs}>
+        <View style={styles.actionBar}>
+          <View style={styles.actionTabs}>
             <TouchableOpacity 
-              style={styles.tab}
+              style={styles.actionTab}
               onPress={() => handleAction('unarchive')}
             >
-              <Text style={styles.tabText}>Unarchive</Text>
+              <Text style={styles.actionText}>Unarchive</Text>
             </TouchableOpacity>
             <TouchableOpacity 
-              style={[styles.tab, styles.deleteTab]}
+              style={[styles.actionTab, styles.deleteTab]}
               onPress={() => handleAction('delete')}
             >
-              <Text style={[styles.tabText, styles.deleteText]}>Delete</Text>
+              <Text style={[styles.actionText, styles.deleteText]}>Delete</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -212,36 +225,32 @@ const styles = StyleSheet.create({
     fontFamily: FontFamily.screenHeader,
     fontWeight: "600",
   },
-  notes: {
-    color: Color.orangeDarkAccent,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
-  },
-  notesTypo: {
-    letterSpacing: -0.1,
-    lineHeight: 20,
-  },
   mainContent: {
     flex: 1,
     padding: Padding.p_base,
+    marginBottom: 60,
   },
-  bottomTabBarWithLabels: {
-    padding: Padding.p_base,
+  actionBar: {
+    position: 'absolute',
+    bottom: 70,
+    left: 0,
+    right: 0,
     backgroundColor: Color.orangeDarkBg,
     borderTopWidth: 1,
     borderTopColor: Color.colorDimgray,
+    padding: Padding.p_base,
   },
-  tabs: {
+  actionTabs: {
     flexDirection: "row",
     justifyContent: "space-around",
     paddingBottom: 20,
   },
-  tab: {
+  actionTab: {
     alignItems: "center",
     paddingHorizontal: 20,
     paddingVertical: 10,
   },
-  tabText: {
+  actionText: {
     color: Color.orangeDarkTextHeading,
     fontSize: FontSize.body_size,
     fontFamily: FontFamily.body,

@@ -16,11 +16,13 @@ const AddNoteButton = ({ onPress }) => {
   );
 };
 
+// In screens/components/AddNoteButton.tsx
+
 const styles = StyleSheet.create({
   floatingActionButtonAtom: {
-    position: 'absolute', // This is the actual style being applied
+    position: 'absolute',
     right: 16,
-    bottom: 90, // This is the value we need to change
+    bottom: 90,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Color.orangeDarkAccent,
@@ -35,6 +37,7 @@ const styles = StyleSheet.create({
     shadowRadius: 7,
     shadowOpacity: 1,
     elevation: 7,
+    zIndex: 999, // Add this line to ensure button stays on top
   },
   plusIcon: {
     marginRight: 8,
