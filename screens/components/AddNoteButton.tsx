@@ -1,13 +1,20 @@
 import * as React from "react";
-import { TouchableOpacity, View, Text, StyleSheet } from "react-native";
+import { TouchableOpacity, Text, StyleSheet } from "react-native";
+import { useNavigation } from '@react-navigation/native';
 import { Color, Padding, FontFamily, FontSize } from "../styles/GlobalStyles";
 import Plus from "../../assets/Plus.svg";
 
-const AddNoteButton = ({ onPress }) => {
+const AddNoteButton = () => {
+  const navigation = useNavigation();
+
+  const handlePress = () => {
+    navigation.navigate('CreateNote');
+  };
+
   return (
     <TouchableOpacity
       style={styles.floatingActionButtonAtom}
-      onPress={onPress}
+      onPress={handlePress}
       activeOpacity={0.8}
     >
       <Plus width={24} height={24} style={styles.plusIcon} />
@@ -15,8 +22,6 @@ const AddNoteButton = ({ onPress }) => {
     </TouchableOpacity>
   );
 };
-
-// In screens/components/AddNoteButton.tsx
 
 const styles = StyleSheet.create({
   floatingActionButtonAtom: {
@@ -37,7 +42,7 @@ const styles = StyleSheet.create({
     shadowRadius: 7,
     shadowOpacity: 1,
     elevation: 7,
-    zIndex: 999, // Add this line to ensure button stays on top
+    zIndex: 999,
   },
   plusIcon: {
     marginRight: 8,

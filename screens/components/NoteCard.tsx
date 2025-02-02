@@ -1,5 +1,6 @@
 import * as React from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { useNavigation } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Pushpin from "../../assets/push-pin.svg";
 import BookmarkOutline from "../../assets/bookmark.svg";
@@ -8,6 +9,7 @@ import ThreeDots from "../../assets/three-dots.svg";
 import { Color, Padding, FontFamily, FontSize, Border } from "../styles/GlobalStyles";
 
 const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate }) => {
+  const navigation = useNavigation();
   const [isBookmarked, setIsBookmarked] = React.useState(note.isSaved);
 
   const handleBookmark = async () => {
@@ -15,7 +17,7 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
       const savedNotes = await AsyncStorage.getItem("notes");
       if (savedNotes) {
         const allNotes = JSON.parse(savedNotes);
-        const updatedNotes = allNotes.map(n => 
+        const updatedNotes = allNotes.map(n =>
           n.id === note.id ? { ...n, isSaved: !n.isSaved } : n
         );
         await AsyncStorage.setItem("notes", JSON.stringify(updatedNotes));
@@ -34,36 +36,38 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
     });
   };
 
+  const handlePress = () => {
+    if (selectable && onSelect) {
+      onSelect(note);
+    } else {
+      navigation.navigate("ViewNote", { note });
+    }
+  };
+
   return (
     <TouchableOpacity 
-      onPress={() => selectable && onSelect && onSelect()}
+      onPress={handlePress}
+      activeOpacity={0.8}
       style={[
         styles.cardContainer,
-        !isGridView && styles.listCard,
+        isGridView ? styles.gridCard : styles.listCard,
         isSelected && styles.selectedCard
       ]}
-      activeOpacity={0.7}
     >
-      {selectable && (
-        <View style={styles.radioContainer}>
-          <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
-            {isSelected && <View style={styles.radioInner} />}
-          </View>
-        </View>
-      )}
-
       <View style={styles.cardContent}>
         <View style={styles.cardHeader}>
           <Text style={styles.timeStamp}>
             {formatTime(note.createdAt)}
           </Text>
           <View style={styles.headerRight}>
-            {note.isPinned && <Pushpin style={styles.pinIcon} width={16} height={16} />}
+            {note.isPinned && (
+              <Pushpin width={16} height={16} style={styles.pinIcon} />
+            )}
             <TouchableOpacity 
               style={styles.menuButton}
               onPress={() => console.log("Menu clicked")}
             >
-              <ThreeDots width={20} height={20} style={styles.menuIcon} />
+              <ThreeDots width={20} height={20} style={styles.icon} />
             </TouchableOpacity>
           </View>
         </View>
@@ -74,7 +78,7 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
           </Text>
         </View>
 
-        <Text style={styles.noteText} numberOfLines={2}>
+        <Text style={styles.content} numberOfLines={3}>
           {note.content}
         </Text>
 
@@ -84,87 +88,97 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
             onPress={handleBookmark}
           >
             {isBookmarked ? (
-              <BookmarkFilled width={20} height={20} color={Color.orangeDarkAccent} />
+              <BookmarkFilled width={16} height={16} style={styles.icon} />
             ) : (
-              <BookmarkOutline width={20} height={20} color={Color.orangeDarkTextSecondary} />
+              <BookmarkOutline width={16} height={16} style={styles.icon} />
             )}
           </TouchableOpacity>
         </View>
       </View>
+
+      {selectable && (
+        <View style={styles.radioContainer}>
+          <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
+            {isSelected && <View style={styles.radioInner} />}
+          </View>
+        </View>
+      )}
     </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
   cardContainer: {
-    backgroundColor: Color.orangeDarkSurface,
-    borderRadius: Border.br_3xs,
+    backgroundColor: Color.orangeDarkSystem,
+    borderRadius: 12,
     borderWidth: 1,
     borderColor: Color.colorDimgray,
-    margin: 4,
-    overflow: 'hidden',
+    padding: 16,
+    margin: 8,
+  },
+  gridCard: {
+    flex: 1,
+    marginHorizontal: 8,
+    minHeight: 180,
   },
   listCard: {
-    flexDirection: 'row',
-    marginBottom: 8,
-    marginHorizontal: 0,
+    width: '100%',
+    marginVertical: 8,
+  },
+  selectedCard: {
+    borderColor: Color.orangeDarkAccent,
+    borderWidth: 2,
   },
   cardContent: {
-    padding: 12,
     flex: 1,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 12,
   },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   timeStamp: {
+    fontSize: FontSize.captions_size,
     color: Color.orangeDarkTextSecondary,
-    fontSize: FontSize.body_size, // Increased from captions_size
     fontFamily: FontFamily.captions,
   },
-  pinIcon: {
-    opacity: 0.6,
-    color: Color.orangeDarkTextSecondary,
-    marginRight: 8,
-  },
-  menuIcon: {
-    color: Color.orangeDarkTextSecondary,
-  },
-  menuButton: {
-    padding: 4,
-  },
   titleContainer: {
-    marginBottom: 4,
+    marginBottom: 8,
   },
   title: {
-    color: Color.orangeDarkTextHeading,
-    fontSize: 18, // Increased from body_size
+    fontSize: FontSize.header5_size,
     fontFamily: FontFamily.screenHeader,
+    color: Color.orangeDarkTextHeading,
     fontWeight: '600',
   },
-  noteText: {
-    color: Color.orangeDarkTextSecondary,
-    fontSize: 16, // Increased from body_size
+  content: {
+    fontSize: FontSize.body_size,
     fontFamily: FontFamily.body,
-    lineHeight: 22, // Increased from 20
+    color: Color.orangeDarkTextSecondary,
+    lineHeight: 20,
   },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
-    marginTop: 8,
+    marginTop: 12,
   },
   bookmarkButton: {
     padding: 4,
   },
-  selectedCard: {
-    borderColor: Color.orangeDarkAccent,
-    borderWidth: 2,
+  icon: {
+    color: Color.orangeDarkTextHeading,
+  },
+  pinIcon: {
+    color: Color.orangeDarkTextHeading,
+    marginRight: 8,
+  },
+  menuButton: {
+    padding: 4,
   },
   radioContainer: {
     position: 'absolute',
@@ -189,7 +203,7 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     backgroundColor: Color.orangeDarkAccent,
-  }
+  },
 });
 
 export default NoteCard;

@@ -10,6 +10,7 @@ import {
   Easing,
   StyleSheet,
 } from "react-native";
+import { useFocusEffect } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useNavigation, useRoute } from "@react-navigation/native";
 import Menu from "./components/Menu";
@@ -29,9 +30,6 @@ import Trailingicon21 from "../assets/trailingIcon2_.svg";
 import modalStyles from "./styles/ModalStyles";
 
 const HomeScreen = () => {
-  const [modalVisible, setModalVisible] = useState(false);
-  const [noteTitle, setNoteTitle] = useState("");
-  const [noteContent, setNoteContent] = useState("");
   const [notes, setNotes] = useState([]);
   const [menuVisible, setMenuVisible] = useState(false);
   const [isGridView, setIsGridView] = useState(true);
@@ -39,6 +37,14 @@ const HomeScreen = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchVisible, setIsSearchVisible] = useState(false);
   const [filteredNotes, setFilteredNotes] = useState(notes);
+  const [modalVisible, setModalVisible] = useState(false);
+  const [noteTitle, setNoteTitle] = useState('');
+  const [noteContent, setNoteContent] = useState('');
+  const fadeAnim = useRef(new Animated.Value(0)).current;
+  const scaleValue = useRef(new Animated.Value(0)).current;
+
+  const navigation = useNavigation();
+  const route = useRoute();
 
   const handleSearch = (query: string) => {
     setSearchQuery(query);
@@ -54,9 +60,6 @@ const HomeScreen = () => {
     setSearchQuery('');
     setFilteredNotes(notes);
   };
-  const scaleValue = useRef(new Animated.Value(0)).current;
-  const navigation = useNavigation();
-  const route = useRoute();
 
   useEffect(() => {
     loadNotes();
@@ -171,6 +174,12 @@ const HomeScreen = () => {
       setNoteContent("");
     });
   };
+
+  useFocusEffect(
+    React.useCallback(() => {
+      loadNotes();
+    }, [])
+  );
 
   return (
     <View style={styles.container}>

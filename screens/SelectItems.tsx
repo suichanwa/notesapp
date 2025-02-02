@@ -1,9 +1,11 @@
 import * as React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { View, StyleSheet, Alert } from "react-native";
 import { useNavigation } from "@react-navigation/native";
-import { Color, Padding, FontFamily, FontSize } from "./styles/GlobalStyles";
-import NoteList from "./components/NoteList";
+import { Color } from "./styles/GlobalStyles";
+import NoteList from "./components/NoteList"; // [screens/components/NoteList.tsx](screens/components/NoteList.tsx)
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import SelectHeader from "./components/select/SelectHeader"; // [screens/components/select/SelectHeader.tsx](screens/components/select/SelectHeader.tsx)
+import SelectActionBar from "./components/select/SelectActionBar"; // [screens/components/select/SelectActionBar.tsx](screens/components/select/SelectActionBar.tsx)
 
 const SelectItems = () => {
   const navigation = useNavigation();
@@ -20,7 +22,6 @@ const SelectItems = () => {
       const savedNotes = await AsyncStorage.getItem("notes");
       if (savedNotes) {
         const allNotes = JSON.parse(savedNotes);
-        // Only show non-archived notes
         const nonArchivedNotes = allNotes.filter(note => !note.isArchived);
         setNotes(nonArchivedNotes);
       }
@@ -48,103 +49,71 @@ const SelectItems = () => {
   };
 
   const handleAction = async (action) => {
+    if (selectedNotes.length === 0) return;
+
     let updatedNotes = [...notes];
-    
-    switch (action) {
-      case 'archive':
-        try {
-          const savedNotes = await AsyncStorage.getItem("notes");
-          let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
-          
-          // Mark selected notes as archived
-          selectedNotes.forEach(index => {
-            updatedNotes[index] = {
-              ...updatedNotes[index],
-              isArchived: true
-            };
-          });
-          
-          // Separate archived and non-archived notes
-          const notesToKeep = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
-          const notesToArchive = updatedNotes.filter((_, index) => selectedNotes.includes(index));
-          
-          // Combine all notes: existing archived notes + non-archived notes + newly archived notes
-          const finalNotes = [
-            ...allNotes.filter(note => note.isArchived),
-            ...notesToKeep,
-            ...notesToArchive
-          ];
-          
-          // Save to AsyncStorage
-          await AsyncStorage.setItem("notes", JSON.stringify(finalNotes));
-          
-          // Update local state
-          setNotes(notesToKeep);
-          setSelectedNotes([]);
-          
-          // Navigate back
-          navigation.goBack();
-        } catch (error) {
-          console.error("Failed to archive notes:", error);
-        }
-        return;
-        
-      case 'pin':
-        selectedNotes.forEach(index => {
-          updatedNotes[index] = { ...updatedNotes[index], isPinned: true };
-        });
-        break;
-        
-      case 'lock':
-        selectedNotes.forEach(index => {
-          updatedNotes[index] = { ...updatedNotes[index], isLocked: true };
-        });
-        break;
-        
-      case 'save':
-        selectedNotes.forEach(index => {
-          updatedNotes[index] = { ...updatedNotes[index], isSaved: true };
-        });
-        break;
-        
-      case 'delete':
-        updatedNotes = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
-        break;
-    }
+    let allNotes;
 
     try {
-      await AsyncStorage.setItem("notes", JSON.stringify(updatedNotes));
+      const savedNotes = await AsyncStorage.getItem("notes");
+      allNotes = savedNotes ? JSON.parse(savedNotes) : [];
+
+      switch (action) {
+        case "pin":
+        case "lock":
+        case "save":
+        case "archive":
+          const actionMap = {
+            pin: "isPinned",
+            lock: "isLocked",
+            save: "isSaved",
+            archive: "isArchived",
+          };
+
+          selectedNotes.forEach((index) => {
+            const noteToUpdate = { ...updatedNotes[index], [actionMap[action]]: true };
+            allNotes = allNotes.map((note) =>
+              note.id === noteToUpdate.id ? noteToUpdate : note
+            );
+          });
+
+          if (action === "archive") {
+            updatedNotes = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
+            Alert.alert(
+              "Archived",
+              `${selectedNotes.length} notes successfully archived`
+            );
+          }
+          break;
+
+        case "delete":
+          const noteIdsToDelete = selectedNotes.map((index) => notes[index].id);
+          allNotes = allNotes.filter((note) => !noteIdsToDelete.includes(note.id));
+          updatedNotes = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
+          // If you want to navigate away on delete, uncomment:
+          // navigation.goBack();
+          break;
+      }
+
+      await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
       setNotes(updatedNotes);
       setSelectedNotes([]);
     } catch (error) {
-      console.error("Failed to update notes:", error);
+      console.error("Failed to perform action:", error);
     }
   };
 
   return (
-    <View style={[styles.selectItems, styles.barBg]}>
-      <View style={[styles.headerNavigationBarWithTit, styles.barBg]}>
-        <View style={styles.navigationBar}>
-          <TouchableOpacity
-            style={[styles.leadingIcon, styles.iconSpaceBlock]}
-            onPress={() => navigation.goBack()}
-          >
-            <Text style={[styles.notes, styles.notesTypo]}>Cancel</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>Select Items</Text>
-          <TouchableOpacity
-            style={[styles.trailingIcon, styles.iconSpaceBlock]}
-            onPress={handleSelectAll}
-          >
-            <Text style={[styles.notes, styles.notesTypo]}>
-              {selectedNotes.length === notes.length ? "Unselect All" : "Select All"}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+    <View style={styles.container}>
+      <SelectHeader
+        onCancel={() => navigation.goBack()}
+        onSelectAll={handleSelectAll}
+        selectedCount={selectedNotes.length}
+        totalCount={notes.length}
+      />
 
       <View style={styles.mainContent}>
-        <NoteList 
+        <NoteList
           notes={notes}
           isGridView={isGridView}
           selectable={true}
@@ -153,123 +122,20 @@ const SelectItems = () => {
         />
       </View>
 
-      <View style={styles.bottomTabBarWithLabels}>
-        <View style={styles.tabs}>
-          <TouchableOpacity 
-            style={styles.tab}
-            onPress={() => handleAction('pin')}
-          >
-            <Text style={styles.tabText}>Pin</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.tab}
-            onPress={() => handleAction('lock')}
-          >
-            <Text style={styles.tabText}>Lock</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.tab}
-            onPress={() => handleAction('save')}
-          >
-            <Text style={styles.tabText}>Save</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={styles.tab}
-            onPress={() => handleAction('archive')}
-          >
-            <Text style={styles.tabText}>Archive</Text>
-          </TouchableOpacity>
-          <TouchableOpacity 
-            style={[styles.tab, styles.deleteTab]}
-            onPress={() => handleAction('delete')}
-          >
-            <Text style={[styles.tabText, styles.deleteText]}>Delete</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
+      <SelectActionBar onAction={handleAction} />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  selectItems: {
+  container: {
     flex: 1,
     backgroundColor: Color.orangeDarkBg,
-  },
-  barBg: {
-    backgroundColor: Color.orangeDarkBg,
-    overflow: "hidden",
-  },
-  headerNavigationBarWithTit: {
-    height: 104,
-    zIndex: 2,
-  },
-  navigationBar: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: Padding.p_base,
-    paddingTop: 56,
-  },
-  leadingIcon: {
-    flex: 1,
-    alignItems: "flex-start",
-  },
-  trailingIcon: {
-    flex: 1,
-    alignItems: "flex-end",
-  },
-  title: {
-    flex: 2,
-    textAlign: "center",
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.header5_size,
-    fontFamily: FontFamily.screenHeader,
-    fontWeight: "600",
-  },
-  notes: {
-    color: Color.orangeDarkAccent,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
-  },
-  notesTypo: {
-    letterSpacing: -0.1,
-    lineHeight: 20,
   },
   mainContent: {
     flex: 1,
-    padding: Padding.p_base,
+    paddingBottom: 90, // Keep padding for action bar
   },
-  bottomTabBarWithLabels: {
-    padding: Padding.p_base,
-    backgroundColor: Color.orangeDarkBg,
-    borderTopWidth: 1,
-    borderTopColor: Color.colorDimgray,
-  },
-  tabs: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    paddingBottom: 20,
-  },
-  tab: {
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-  },
-  tabText: {
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
-  },
-  deleteTab: {
-    opacity: 0.8,
-  },
-  deleteText: {
-    color: "#FF453A",
-  },
-  iconSpaceBlock: {
-    paddingVertical: 8,
-  }
 });
 
 export default SelectItems;
