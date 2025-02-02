@@ -4,13 +4,19 @@ export const FontFamily = {
   body: "PublicSans-Regular",
   screenHeader: "PublicSans-SemiBold",
   interSemiBold: "Inter-SemiBold",
+  header5: "PublicSans-SemiBold",
+  menu: "PublicSans-Regular",
 };
+
 /* font sizes */
 export const FontSize = {
   captions_size: 11,
   body_size: 15,
   action_size: 17,
+  header5_size: 17,
+  menu_size: 17,
 };
+
 /* Colors */
 export const Color = {
   orangeDarkBg: "#030000",
@@ -22,19 +28,29 @@ export const Color = {
   colorDimgray: "rgba(105, 90, 86, 0.2)",
   colorDarkgray: "rgba(163, 163, 163, 0.2)",
 };
+
 /* Gaps */
 export const Gap = {
   gap_sm: 8,
-  gap_md: 24,
+  gap_md: 10,
 };
+
 /* Paddings */
 export const Padding = {
   p_9xs: 4,
   p_base: 16,
   p_5xs: 8,
+  p_xs: 12,
 };
 
+/* Borders */
 export const Border = {
   br_3xs: 10,
   br_xs: 12,
+  br_base: 12,
+};
+
+/* Margins */
+export const Margin = {
+  margin_md: 10,
 };

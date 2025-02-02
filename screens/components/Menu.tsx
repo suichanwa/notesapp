@@ -15,7 +15,7 @@ import Box from "../../assets/box.svg";
 import Settings from "../../assets/settings.svg";
 import Calendar from "../../assets/Calendar.svg";
 import Chevronright from "../../assets/chevronright.svg";
-import { Color, Padding, FontFamily, FontSize, Border } from "../styles/GlobalStyles";
+import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
 import { useNavigation } from "@react-navigation/native";
 
 interface MenuProps {
@@ -235,8 +235,8 @@ const styles = StyleSheet.create({
     borderRadius: Border.br_xs,
     borderWidth: 1,
     borderColor: Color.colorDarkgray,
-    paddingBottom: Padding.p_5xs,
-    zIndex: 2,
+    borderStyle: "solid",
+    overflow: "hidden",
   },
   subMenuContent: {
     position: "absolute",
@@ -247,48 +247,44 @@ const styles = StyleSheet.create({
     borderRadius: Border.br_xs,
     borderWidth: 1,
     borderColor: Color.colorDarkgray,
-    paddingVertical: Padding.p_5xs,
-    zIndex: 1,
+    borderStyle: "solid",
+    overflow: "hidden",
   },
   section: {
     paddingTop: Padding.p_5xs,
     borderBottomWidth: 0.5,
     borderBottomColor: Color.colorDarkgray,
   },
-  rowFlexBox: {
+  row: {
+    backgroundColor: Color.orangeDarkSystem,
+    borderBottomWidth: 0.5,
+    height: 44,
+    paddingHorizontal: Padding.p_base,
+    paddingVertical: 0,
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "stretch",
-    paddingHorizontal: Padding.p_base,
-  },
-  row: {
-    height: 44,
-    paddingVertical: 0,
-    borderBottomWidth: 0.5,
     borderColor: Color.colorDarkgray,
     borderStyle: "solid",
-    backgroundColor: Color.orangeDarkSystem,
   },
   label: {
     flex: 1,
-    fontFamily: FontFamily.body,
+    color: Color.orangeDarkTextHeading,
     fontSize: FontSize.header5_size,
-    fontWeight: "600",
+    fontFamily: FontFamily.body,
     lineHeight: 22,
     letterSpacing: 0,
-    color: Color.orangeDarkTextHeading,
   },
   subMenuLabel: {
     flex: 1,
-    fontFamily: FontFamily.body,
+    color: Color.orangeDarkTextHeading,
     fontSize: FontSize.body_size,
-    fontWeight: "600",
+    fontFamily: FontFamily.body,
     lineHeight: 20,
     letterSpacing: -0.1,
-    color: Color.orangeDarkTextHeading,
   },
   icon: {
-    marginLeft: 10,
+    marginLeft: Gap.gap_md,
   },
   selectedRow: {
     backgroundColor: Color.orangeDarkAccent,

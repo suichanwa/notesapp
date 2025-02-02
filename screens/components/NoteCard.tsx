@@ -1,12 +1,12 @@
 import * as React from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Pushpin from "../../assets/push-pin.svg";
 import BookmarkOutline from "../../assets/bookmark.svg";
 import BookmarkFilled from "../../assets/bookmarked.svg";
 import ThreeDots from "../../assets/three-dots.svg";
-import { Color, Padding, FontFamily, FontSize, Border } from "../styles/GlobalStyles";
+import { Color, Padding, FontFamily, FontSize, Gap } from "../styles/GlobalStyles";
 
 const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate }) => {
   const navigation = useNavigation();
@@ -30,10 +30,14 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
   };
 
   const formatTime = (date) => {
-    return new Date(date).toLocaleTimeString([], { 
-      hour: '2-digit', 
-      minute: '2-digit' 
-    });
+    const noteDate = new Date(date);
+    const now = new Date();
+    const diffHours = Math.floor((now - noteDate) / (1000 * 60 * 60));
+    
+    if (diffHours < 24) {
+      return `${diffHours} hours ago`;
+    }
+    return noteDate.toLocaleDateString();
   };
 
   const handlePress = () => {
@@ -49,50 +53,42 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
       onPress={handlePress}
       activeOpacity={0.8}
       style={[
-        styles.cardContainer,
+        styles.note,
         isGridView ? styles.gridCard : styles.listCard,
         isSelected && styles.selectedCard
       ]}
     >
-      <View style={styles.cardContent}>
-        <View style={styles.cardHeader}>
-          <Text style={styles.timeStamp}>
+      <View style={styles.cardMetadata}>
+        <View style={styles.frameFlexBox}>
+          <Text style={[styles.hoursAgo, styles.hoursAgoTypo]}>
             {formatTime(note.createdAt)}
           </Text>
-          <View style={styles.headerRight}>
-            {note.isPinned && (
-              <Pushpin width={16} height={16} style={styles.pinIcon} />
-            )}
-            <TouchableOpacity 
-              style={styles.menuButton}
-              onPress={() => console.log("Menu clicked")}
-            >
-              <ThreeDots width={20} height={20} style={styles.icon} />
-            </TouchableOpacity>
-          </View>
+          {note.isPinned && (
+            <Pushpin width={16} height={16} style={styles.pinIcon} />
+          )}
         </View>
 
-        <View style={styles.titleContainer}>
-          <Text style={styles.title} numberOfLines={1}>
+        <View style={styles.cardTitle}>
+          <Text style={styles.groceryList} numberOfLines={2}>
             {note.title || "Untitled"}
           </Text>
         </View>
 
-        <Text style={styles.content} numberOfLines={3}>
+        <Text style={styles.buyMilkEggs} numberOfLines={3}>
           {note.content}
         </Text>
 
-        <View style={styles.cardFooter}>
-          <TouchableOpacity 
-            style={styles.bookmarkButton}
-            onPress={handleBookmark}
-          >
-            {isBookmarked ? (
-              <BookmarkFilled width={16} height={16} style={styles.icon} />
-            ) : (
-              <BookmarkOutline width={16} height={16} style={styles.icon} />
-            )}
-          </TouchableOpacity>
+        <View style={styles.frame1}>
+          <View style={styles.frame2}>
+            <TouchableOpacity onPress={handleBookmark}>
+              {isBookmarked ? (
+                <BookmarkFilled width={24} height={24} style={styles.trailingicon2} />
+              ) : (
+                <BookmarkOutline width={24} height={24} style={styles.trailingicon2} />
+              )}
+            </TouchableOpacity>
+            <ThreeDots width={24} height={24} style={styles.trailingicon2} />
+          </View>
         </View>
       </View>
 
@@ -108,17 +104,18 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
 };
 
 const styles = StyleSheet.create({
-  cardContainer: {
-    backgroundColor: Color.orangeDarkSystem,
-    borderRadius: 12,
-    borderWidth: 1,
+  note: {
+    borderRadius: 10,
+    borderStyle: "solid",
     borderColor: Color.colorDimgray,
-    padding: 16,
-    margin: 8,
+    borderWidth: 1,
+    padding: 12,
+    overflow: "hidden",
+    backgroundColor: Color.orangeDarkSurface,
   },
   gridCard: {
     flex: 1,
-    marginHorizontal: 8,
+    margin: 8,
     minHeight: 180,
   },
   listCard: {
@@ -129,62 +126,67 @@ const styles = StyleSheet.create({
     borderColor: Color.orangeDarkAccent,
     borderWidth: 2,
   },
-  cardContent: {
-    flex: 1,
+  cardMetadata: {
+    minHeight: 22,
+    gap: Gap.gap_md,
+    paddingVertical: 16,
+    backgroundColor: Color.orangeDarkSurface,
   },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 12,
+  frameFlexBox: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  timeStamp: {
-    fontSize: FontSize.captions_size,
-    color: Color.orangeDarkTextSecondary,
-    fontFamily: FontFamily.captions,
-  },
-  titleContainer: {
-    marginBottom: 8,
-  },
-  title: {
-    fontSize: FontSize.header5_size,
-    fontFamily: FontFamily.screenHeader,
-    color: Color.orangeDarkTextHeading,
-    fontWeight: '600',
-  },
-  content: {
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
+  hoursAgo: {
     color: Color.orangeDarkTextSecondary,
     lineHeight: 20,
+    letterSpacing: -0.1,
+    fontSize: FontSize.body_size,
+    textAlign: "left",
+    fontFamily: FontFamily.header5,
+    fontWeight: "600",
   },
-  cardFooter: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginTop: 12,
+  groceryList: {
+    fontSize: FontSize.header5_size,
+    letterSpacing: -0.4,
+    color: Color.orangeDarkTextHeading,
+    fontFamily: FontFamily.header5,
+    fontWeight: "600",
+    textAlign: "left",
   },
-  bookmarkButton: {
-    padding: 4,
+  cardTitle: {
+    minWidth: 99,
+    alignSelf: "stretch",
   },
-  icon: {
+  buyMilkEggs: {
+    color: Color.orangeDarkTextSecondary,
+    lineHeight: 20,
+    letterSpacing: -0.1,
+    fontSize: FontSize.body_size,
+    fontFamily: FontFamily.body,
+    textAlign: "left",
+    alignSelf: "stretch",
+  },
+  frame1: {
+    justifyContent: "flex-end",
+    paddingTop: 8,
+    flexDirection: "row",
+    alignSelf: "stretch",
+  },
+  frame2: {
+    flexDirection: "row",
+    gap: Gap.gap_md,
+  },
+  trailingicon2: {
     color: Color.orangeDarkTextHeading,
   },
   pinIcon: {
     color: Color.orangeDarkTextHeading,
-    marginRight: 8,
-  },
-  menuButton: {
-    padding: 4,
   },
   radioContainer: {
     position: 'absolute',
     top: 8,
     right: 8,
-    zIndex: 1,
   },
   radioOuter: {
     width: 20,
@@ -203,7 +205,7 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     backgroundColor: Color.orangeDarkAccent,
-  },
+  }
 });
 
 export default NoteCard;
