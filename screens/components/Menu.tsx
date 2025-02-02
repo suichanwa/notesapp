@@ -6,7 +6,6 @@ import {
   Modal,
   StyleSheet,
   Animated,
-  Easing,
 } from "react-native";
 import Editcontained from "../../assets/editcontained.svg";
 import Colorswatch02 from "../../assets/color-swatch-02.svg";
@@ -15,7 +14,8 @@ import ViewGrid from "../../assets/view-grid.svg";
 import Box from "../../assets/box.svg";
 import Settings from "../../assets/settings.svg";
 import Calendar from "../../assets/Calendar.svg";
-import { Color, Padding } from "../styles/GlobalStyles";
+import Chevronright from "../../assets/chevronright.svg";
+import { Color, Padding, FontFamily, FontSize, Border } from "../styles/GlobalStyles";
 import { useNavigation } from "@react-navigation/native";
 
 interface MenuProps {
@@ -32,143 +32,183 @@ const Menu: React.FC<MenuProps> = ({
   onViewChange,
 }) => {
   const navigation = useNavigation();
+  const [isExpanded, setIsExpanded] = React.useState(false);
   const [animation] = React.useState(new Animated.Value(0));
 
   React.useEffect(() => {
-    if (menuVisible) {
-      Animated.spring(animation, {
-        toValue: 1,
-        tension: 80,
-        friction: 10,
+    const animate = (toValue: number) => {
+      Animated.timing(animation, {
+        toValue,
+        duration: 200,
         useNativeDriver: true,
       }).start();
-    } else {
-      Animated.spring(animation, {
-        toValue: 0,
-        tension: 80,
-        friction: 10,
-        useNativeDriver: true,
-      }).start();
-    }
+    };
+
+    animate(menuVisible ? 1 : 0);
   }, [menuVisible, animation]);
 
-  const scale = animation.interpolate({
+  const menuScale = animation.interpolate({
     inputRange: [0, 1],
     outputRange: [0.95, 1],
   });
 
-  const opacity = animation.interpolate({
+  const menuOpacity = animation.interpolate({
     inputRange: [0, 1],
     outputRange: [0, 1],
   });
 
+  const subMenuTranslateX = animation.interpolate({
+    inputRange: [0, 1],
+    outputRange: [180, 0],
+  });
+
+  const subMenuOpacity = animation.interpolate({
+    inputRange: [0, 0.5, 1],
+    outputRange: [0, 0.5, 1],
+  });
+
   const views = [
     { id: "grid", label: "Grid View", icon: ViewGrid },
+    { id: "calendar", label: "Calendar", icon: Calendar, route: "CalendarScreen" },
     { id: "list", label: "List View", icon: ViewList },
   ];
 
-  const renderViewSection = () => (
-    <View style={styles.menuSection}>
-      <Text style={styles.sectionHeader}>View</Text>
-      {views.map((view) => (
-        <TouchableOpacity
-          key={view.id}
-          style={[
-            styles.row,
-            styles.rowFlexBox,
-            currentView === view.id && styles.selectedRow,
-          ]}
-          onPress={() => {
-            onViewChange(view.id);
-            toggleMenu();
-          }}
-        >
-          <Text
-            style={[
-              styles.label,
-              currentView === view.id && styles.selectedLabel,
-            ]}
-            numberOfLines={2}
-          >
-            {view.label}
-          </Text>
-          <view.icon
-            width={24}
-            height={24}
-            style={currentView === view.id ? styles.selectedIcon : styles.icon}
-          />
-        </TouchableOpacity>
-      ))}
-    </View>
-  );
+  const handleViewPress = () => {
+    setIsExpanded(!isExpanded);
+  };
 
-  if (!menuVisible) return null;
+  const handleViewSelect = (view) => {
+    if (view.route) {
+      navigation.navigate(view.route);
+      toggleMenu();
+    } else {
+      onViewChange(view.id);
+      setIsExpanded(false);
+      toggleMenu();
+    }
+  };
+
+  const renderViewSection = () => {
+    if (!isExpanded) return null;
+
+    return (
+      <Animated.View
+        style={[
+          styles.subMenuContent,
+          {
+            opacity: subMenuOpacity,
+            transform: [{ translateX: subMenuTranslateX }],
+          },
+        ]}
+      >
+        {views.map((view) => (
+          <TouchableOpacity
+            key={view.id}
+            style={[
+              styles.row,
+              styles.rowFlexBox,
+              currentView === view.id && styles.selectedRow,
+            ]}
+            onPress={() => handleViewSelect(view)}
+          >
+            <Text
+              style={[
+                styles.subMenuLabel,
+                currentView === view.id && styles.selectedLabel,
+              ]}
+              numberOfLines={2}
+            >
+              {view.label}
+            </Text>
+            <view.icon
+              width={24}
+              height={24}
+              style={[
+                styles.icon,
+                currentView === view.id && styles.selectedIcon,
+              ]}
+            />
+          </TouchableOpacity>
+        ))}
+      </Animated.View>
+    );
+  };
 
   return (
-    <Modal visible={true} transparent animationType="none">
+    <Modal visible={menuVisible} transparent animationType="none">
       <View style={styles.menuContainer}>
-        <TouchableOpacity style={styles.overlayTouchable} onPress={toggleMenu} />
+        <TouchableOpacity
+          style={styles.overlayTouchable}
+          onPress={() => {
+            toggleMenu();
+            setIsExpanded(false);
+          }}
+        />
         <Animated.View
           style={[
             styles.menuContent,
             {
-              opacity,
-              transform: [{ scale }],
+              opacity: menuOpacity,
+              transform: [{ scale: menuScale }],
             },
           ]}
         >
-          {/* Edit button => navigates to SelectItems for editing/pinning */}
-          <TouchableOpacity
-            style={[styles.row, styles.rowFlexBox]}
-            onPress={() => {
-              navigation.navigate("SelectItems", { mode: "edit" });
-              toggleMenu();
-            }}
-          >
-            <Text style={styles.label}>Edit</Text>
-            <Editcontained width={24} height={24} style={styles.icon} />
-          </TouchableOpacity>
+          <View style={styles.section}>
+            <TouchableOpacity
+              style={[styles.row, styles.rowFlexBox]}
+              onPress={() => {
+                navigation.navigate("SelectItems", { mode: "edit" });
+                toggleMenu();
+              }}
+            >
+              <Text style={styles.label}>Edit</Text>
+              <Editcontained width={24} height={24} style={styles.icon} />
+            </TouchableOpacity>
 
-          {renderViewSection()}
+            <TouchableOpacity
+              style={[styles.row, styles.rowFlexBox]}
+              onPress={() => {
+                toggleMenu();
+              }}
+            >
+              <Text style={styles.label}>Theme</Text>
+              <Colorswatch02 width={24} height={24} style={styles.icon} />
+            </TouchableOpacity>
 
-          <TouchableOpacity style={[styles.row, styles.rowFlexBox]}>
-            <Text style={styles.label}>Theme</Text>
-            <Colorswatch02 width={24} height={24} style={styles.icon} />
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.row, styles.rowFlexBox, styles.viewRow]}
+              onPress={handleViewPress}
+            >
+              <Text style={styles.label}>View</Text>
+              <Chevronright width={24} height={24} style={styles.icon} />
+            </TouchableOpacity>
+          </View>
 
-          <TouchableOpacity
-            style={[styles.row, styles.rowFlexBox]}
-            onPress={() => {
-              navigation.navigate("ArchiveScreen");
-              toggleMenu();
-            }}
-          >
-            <Text style={styles.label}>Archived</Text>
-            <Box width={24} height={24} style={styles.icon} />
-          </TouchableOpacity>
+          <View style={styles.section}>
+            <TouchableOpacity
+              style={[styles.row, styles.rowFlexBox]}
+              onPress={() => {
+                navigation.navigate("ArchiveScreen");
+                toggleMenu();
+              }}
+            >
+              <Text style={styles.label}>Archived</Text>
+              <Box width={24} height={24} style={styles.icon} />
+            </TouchableOpacity>
 
-          <TouchableOpacity
-            style={[styles.row, styles.rowFlexBox]}
-            onPress={() => {
-              navigation.navigate("CalendarScreen");
-              toggleMenu();
-            }}
-          >
-            <Text style={styles.label}>Calendar</Text>
-            <Calendar width={24} height={24} style={styles.icon} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.row, styles.rowFlexBox]}
-            onPress={() => {
-              navigation.navigate("SettingsScreen");
-              toggleMenu();
-            }}
-          >
-            <Text style={styles.label}>Settings</Text>
-            <Settings width={24} height={24} style={styles.icon} />
-          </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.row, styles.rowFlexBox]}
+              onPress={() => {
+                navigation.navigate("SettingsScreen");
+                toggleMenu();
+              }}
+            >
+              <Text style={styles.label}>Settings</Text>
+              <Settings width={24} height={24} style={styles.icon} />
+            </TouchableOpacity>
+          </View>
         </Animated.View>
+        {renderViewSection()}
       </View>
     </Modal>
   );
@@ -180,6 +220,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.5)",
     justifyContent: "flex-start",
     alignItems: "flex-start",
+    flexDirection: "row",
   },
   overlayTouchable: {
     flex: 1,
@@ -190,29 +231,29 @@ const styles = StyleSheet.create({
     top: 108,
     left: 16,
     width: 180,
-    backgroundColor: Color.orangeDarkSystem,
-    borderRadius: 8,
-    paddingVertical: Padding.p_base,
+    backgroundColor: Color.orangeDarkBg,
+    borderRadius: Border.br_xs,
     borderWidth: 1,
     borderColor: Color.colorDarkgray,
+    paddingBottom: Padding.p_5xs,
+    zIndex: 2,
   },
-  menuSection: {
-    borderTopWidth: 0.5,
-    borderBottomWidth: 0.5,
-    borderColor: Color.colorDarkgray,
-    marginVertical: Padding.p_base / 2,
-  },
-  sectionHeader: {
-    fontFamily: "Inter-SemiBold",
-    fontSize: 17,
-    fontStyle: "normal",
-    fontWeight: "600",
-    lineHeight: 22,
-    letterSpacing: -0.4,
-    color: Color.orangeDarkTextSecondary,
+  subMenuContent: {
+    position: "absolute",
+    top: 196,
+    left: 196,
+    width: 180,
     backgroundColor: Color.orangeDarkBg,
-    paddingHorizontal: Padding.p_base,
-    paddingVertical: 4,
+    borderRadius: Border.br_xs,
+    borderWidth: 1,
+    borderColor: Color.colorDarkgray,
+    paddingVertical: Padding.p_5xs,
+    zIndex: 1,
+  },
+  section: {
+    paddingTop: Padding.p_5xs,
+    borderBottomWidth: 0.5,
+    borderBottomColor: Color.colorDarkgray,
   },
   rowFlexBox: {
     flexDirection: "row",
@@ -221,7 +262,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: Padding.p_base,
   },
   row: {
-    paddingVertical: 8,
+    height: 44,
+    paddingVertical: 0,
     borderBottomWidth: 0.5,
     borderColor: Color.colorDarkgray,
     borderStyle: "solid",
@@ -229,16 +271,24 @@ const styles = StyleSheet.create({
   },
   label: {
     flex: 1,
-    fontFamily: "Inter-SemiBold",
-    fontSize: 17,
-    fontStyle: "normal",
+    fontFamily: FontFamily.body,
+    fontSize: FontSize.header5_size,
     fontWeight: "600",
     lineHeight: 22,
-    letterSpacing: -0.4,
+    letterSpacing: 0,
+    color: Color.orangeDarkTextHeading,
+  },
+  subMenuLabel: {
+    flex: 1,
+    fontFamily: FontFamily.body,
+    fontSize: FontSize.body_size,
+    fontWeight: "600",
+    lineHeight: 20,
+    letterSpacing: -0.1,
     color: Color.orangeDarkTextHeading,
   },
   icon: {
-    color: Color.orangeDarkTextHeading,
+    marginLeft: 10,
   },
   selectedRow: {
     backgroundColor: Color.orangeDarkAccent,
@@ -249,6 +299,9 @@ const styles = StyleSheet.create({
   selectedIcon: {
     color: Color.orangeDarkBg,
   },
+  viewRow: {
+    backgroundColor: Color.orangeDarkSystem,
+  }
 });
 
 export default Menu;
