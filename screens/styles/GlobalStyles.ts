@@ -17,7 +17,6 @@ export const FontSize = {
   menu_size: 17,
 };
 
-/* Colors */
 export const Color = {
   orangeDarkBg: "#030000",
   orangeDarkTextHeading: "#f6edeb",
@@ -27,6 +26,17 @@ export const Color = {
   orangeDarkSurface: "#100e0d",
   colorDimgray: "rgba(105, 90, 86, 0.2)",
   colorDarkgray: "rgba(163, 163, 163, 0.2)",
+};
+
+export const LightColor = {
+  orangeDarkBg: "#FFFFFF",
+  orangeDarkTextHeading: "#1C1C1C",
+  orangeDarkTextSecondary: "rgba(0, 0, 0, 0.62)",
+  orangeDarkAccent: "#e2340d", // You can keep the accent color the same
+  orangeDarkSystem: "#F2F2F2",
+  orangeDarkSurface: "#FAFAFA",
+  colorDimgray: "rgba(105, 90, 86, 0.2)",  // Or adjust to your liking
+  colorDarkgray: "rgba(163, 163, 163, 0.2)", 
 };
 
 /* Gaps */

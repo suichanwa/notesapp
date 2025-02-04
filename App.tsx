@@ -14,6 +14,7 @@ import LockedScreen from "./screens/LockedScreen";
 import { Color } from "./screens/styles/GlobalStyles";
 import CreateNoteScreen from "./screens/CreateNoteScreen";
 import ViewNoteScreen from "./screens/ViewNoteScreen";
+import { ThemeProvider } from "./util/ThemeContext";
 
 const Stack = createNativeStackNavigator();
 

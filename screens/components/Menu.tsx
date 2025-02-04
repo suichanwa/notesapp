@@ -17,6 +17,7 @@ import Calendar from "../../assets/Calendar.svg";
 import Chevronright from "../../assets/chevronright.svg";
 import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
 import { useNavigation } from "@react-navigation/native";
+import { useTheme } from "../ThemeContext";
 
 interface MenuProps {
   menuVisible: boolean;
@@ -32,6 +33,7 @@ const Menu: React.FC<MenuProps> = ({
   onViewChange,
 }) => {
   const navigation = useNavigation();
+  const { theme, toggleTheme } = useTheme();
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [animation] = React.useState(new Animated.Value(0));
 
