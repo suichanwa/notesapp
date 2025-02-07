@@ -1,5 +1,5 @@
 import React, { createContext, useState, useContext } from 'react';
-import { Color, LightColor } from './styles/GlobalStyles';
+import { Color, LightColor } from '../screens/styles/GlobalStyles';
 
 export const ThemeContext = createContext({
   isDarkTheme: true,

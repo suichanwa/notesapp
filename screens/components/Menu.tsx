@@ -17,7 +17,7 @@ import Calendar from "../../assets/Calendar.svg";
 import Chevronright from "../../assets/chevronright.svg";
 import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
 import { useNavigation } from "@react-navigation/native";
-import { useTheme } from "../ThemeContext";
+import { useTheme } from "../../util/ThemeContext";
 
 interface MenuProps {
   menuVisible: boolean;
