@@ -4,9 +4,9 @@
 
 ## Logic Issues
 
-- [ ] if you will not write the title will be preselected "Untitled", it hasn't to be leave blank space
-- [ ] the smallest visible amount of time is 1 hour, should be at least 1 minute
-- [ ] If the title is not entered, it defaults to 'Untitled', but leaving it blank is not allowed
+- [done] if you will not write the title will be preselected "Untitled", it hasn't to be leave blank space
+- [done] the smallest visible amount of time is 1 hour, should be at least 1 minute
+- [done] If the title is not entered, it defaults to 'Untitled', but leaving it blank is not allowed
 
 ---
 

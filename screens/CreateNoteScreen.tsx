@@ -9,14 +9,28 @@ const CreateNoteScreen = ({ route }) => {
   const navigation = useNavigation();
   const [noteTitle, setNoteTitle] = React.useState('');
   const [noteContent, setNoteContent] = React.useState('');
+  const [isTitleFocused, setIsTitleFocused] = React.useState(false);
   const initialDate = route.params?.initialDate;
 
-  const handleSave = async () => {
-    if (!noteTitle.trim() && !noteContent.trim()) {
-      navigation.goBack();
-      return;
-    }
+  const handleTitleChange = (text: string) => {
+    setNoteTitle(text);
+  };
 
+  const handleTitleFocus = () => {
+    setIsTitleFocused(true);
+    if (noteTitle === 'Untitled') {
+      setNoteTitle('');
+    }
+  };
+
+  const handleTitleBlur = () => {
+    setIsTitleFocused(false);
+    if (!noteTitle.trim()) {
+      setNoteTitle('Untitled');
+    }
+  };
+
+  const handleSave = async () => {
     try {
       const savedNotes = await AsyncStorage.getItem('notes');
       const existingNotes = savedNotes ? JSON.parse(savedNotes) : [];
@@ -59,14 +73,26 @@ const CreateNoteScreen = ({ route }) => {
       </View>
 
       <View style={styles.content}>
-        <TextInput
-          style={styles.titleInput}
-          placeholder="Note Title"
-          placeholderTextColor={Color.orangeDarkTextSecondary}
-          value={noteTitle}
-          onChangeText={setNoteTitle}
-          selectionColor={Color.orangeDarkAccent}
-        />
+        <View style={styles.titleContainer}>
+          <TextInput
+            style={[
+              styles.titleInput,
+              !isTitleFocused && !noteTitle && styles.placeholderTitle
+            ]}
+            placeholder="Enter note title"
+            placeholderTextColor={Color.orangeDarkTextSecondary}
+            value={noteTitle}
+            onChangeText={handleTitleChange}
+            onFocus={handleTitleFocus}
+            onBlur={handleTitleBlur}
+            selectionColor={Color.orangeDarkAccent}
+          />
+          {!isTitleFocused && !noteTitle && (
+            <Text style={styles.untitledHint}>
+              (Will be saved as "Untitled" if left empty)
+            </Text>
+          )}
+        </View>
         <TextInput
           style={styles.contentInput}
           placeholder="Start typing..."
@@ -122,12 +148,23 @@ const styles = StyleSheet.create({
     flex: 1,
     padding: Padding.p_base,
   },
+  titleContainer: {
+    marginBottom: 16,
+  },
   titleInput: {
     color: Color.orangeDarkTextHeading,
     fontSize: 24,
     fontFamily: FontFamily.screenHeader,
     padding: 0,
-    marginBottom: 16,
+  },
+  placeholderTitle: {
+    color: Color.orangeDarkTextSecondary,
+  },
+  untitledHint: {
+    color: Color.orangeDarkTextSecondary,
+    fontSize: FontSize.captions_size,
+    fontFamily: FontFamily.body,
+    marginTop: 4,
   },
   contentInput: {
     flex: 1,
