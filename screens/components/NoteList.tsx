@@ -21,7 +21,6 @@ const NoteList: React.FC<NoteListProps> = ({
   onUpdateNotes
 }) => {
   const handleUpdateNotes = (updatedNotes: any[]) => {
-    // Filter and update only non-archived notes in the list
     const nonArchivedNotes = updatedNotes.filter(note => !note.isArchived);
     onUpdateNotes && onUpdateNotes(nonArchivedNotes);
   };
@@ -29,32 +28,32 @@ const NoteList: React.FC<NoteListProps> = ({
   return (
     <View style={styles.container}>
       {notes.length === 0 ? (
-        <>
+        <View style={styles.emptyStateContainer}>
           <Text style={styles.nothingHere}>Nothing here :(</Text>
           <Text style={styles.thereAreNo}>
             There are no available notes yet, it's time to create one!
           </Text>
-        </>
-      ) : (
-        <View style={styles.newsTwoCardMediumHorizontaParent}>
-          <FlatList
-            data={notes}
-            keyExtractor={(item) => item.id.toString()}
-            numColumns={isGridView ? 2 : 1}
-            key={isGridView ? 'grid' : 'list'}
-            contentContainerStyle={styles.listContainer}
-            renderItem={({ item, index }) => (
-              <NoteCard 
-                note={item} 
-                isGridView={isGridView}
-                selectable={selectable}
-                isSelected={selectedNotes.includes(index)}
-                onSelect={() => onSelectNote && onSelectNote(index)}
-                onUpdate={handleUpdateNotes}
-              />
-            )}
-          />
         </View>
+      ) : (
+        <FlatList
+          data={notes}
+          keyExtractor={(item) => item.id.toString()}
+          numColumns={isGridView ? 2 : 1}
+          key={isGridView ? 'grid' : 'list'}
+          contentContainerStyle={styles.listContainer}
+          showsVerticalScrollIndicator={true}
+          style={styles.flatList}
+          renderItem={({ item, index }) => (
+            <NoteCard 
+              note={item} 
+              isGridView={isGridView}
+              selectable={selectable}
+              isSelected={selectedNotes.includes(index)}
+              onSelect={() => onSelectNote && onSelectNote(index)}
+              onUpdate={handleUpdateNotes}
+            />
+          )}
+        />
       )}
     </View>
   );
@@ -65,21 +64,26 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
   },
+  flatList: {
+    flex: 1,
+    width: '100%',
+  },
   listContainer: {
     padding: Padding.p_base,
+    paddingBottom: 90, // Add padding at bottom for FAB and TabBar
   },
-  newsTwoCardMediumHorizontaParent: {
-    zIndex: 0,
-    flexDirection: "row",
-    alignSelf: "stretch",
+  emptyStateContainer: {
     flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Padding.p_base,
   },
   nothingHere: {
     fontSize: 24,
     letterSpacing: -0.6,
     textAlign: "center",
-    alignSelf: "stretch",
     color: Color.orangeDarkTextHeading,
+    marginBottom: Gap.gap_sm,
   },
   thereAreNo: {
     fontSize: 15,
@@ -88,7 +92,6 @@ const styles = StyleSheet.create({
     fontFamily: "PublicSans-Regular",
     color: Color.orangeDarkTextSecondary,
     textAlign: "center",
-    alignSelf: "stretch",
   },
 });
 

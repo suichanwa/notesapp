@@ -32,11 +32,23 @@ const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate
   const formatTime = (date) => {
     const noteDate = new Date(date);
     const now = new Date();
-    const diffHours = Math.floor((now - noteDate) / (1000 * 60 * 60));
+    
+    const diffMinutes = Math.floor((now - noteDate) / (1000 * 60));
+    const diffHours = Math.floor(diffMinutes / 60);
+    const diffDays = Math.floor(diffHours / 24);
+
+    if (diffMinutes < 60) {
+      return `${diffMinutes} ${diffMinutes === 1 ? 'minute' : 'minutes'} ago`;
+    }
     
     if (diffHours < 24) {
-      return `${diffHours} hours ago`;
+      return `${diffHours} ${diffHours === 1 ? 'hour' : 'hours'} ago`;
     }
+
+    if (diffDays < 7) {
+      return `${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`;
+    }
+
     return noteDate.toLocaleDateString();
   };
 
