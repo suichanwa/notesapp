@@ -21,7 +21,7 @@
 ## Design Issues
 
 - [ ] grid & list view could be in a button, but the name will be change every time you press and change the style 
-     - Comment: file: Menu.tsx,![alt text](grid_list_view.png "Title")
+     - Comment: file: Menu.tsx,   ![alt text](grid_list_view.png "Title")
 - [ ] when you go to settings title "Settings" isn't on the center
 
 ---
