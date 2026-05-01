@@ -54,3 +54,13 @@ $RECYCLE.BIN/
 # Other
 *.log
 *.lock
+.agent
+.agents
+.claude
+.cline
+.continue
+.cursor
+.factory
+.trae
+.windsurf
+qodo
