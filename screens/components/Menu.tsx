@@ -6,15 +6,18 @@ import {
   Modal,
   StyleSheet,
   Animated,
+  TouchableWithoutFeedback,
 } from "react-native";
-import Editcontained from "../../assets/editcontained.svg";
-import Colorswatch02 from "../../assets/color-swatch-02.svg";
-import ViewList from "../../assets/view-list.svg";
-import ViewGrid from "../../assets/view-grid.svg";
-import Box from "../../assets/box.svg";
-import Settings from "../../assets/settings.svg";
-import Calendar from "../../assets/Calendar.svg";
-import Chevronright from "../../assets/chevronright.svg";
+import { 
+  MdEdit, 
+  MdPalette, 
+  MdViewList, 
+  MdGridView, 
+  MdArchive, 
+  MdSettings, 
+  MdCalendarMonth, 
+  MdChevronRight 
+} from "react-icons/md";
 import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
 import { useNavigation } from "@react-navigation/native";
 import { useTheme } from "../../util/ThemeContext";
@@ -70,9 +73,9 @@ const Menu: React.FC<MenuProps> = ({
   });
 
   const views = [
-    { id: "grid", label: "Grid View", icon: ViewGrid },
-    { id: "calendar", label: "Calendar", icon: Calendar, route: "CalendarScreen" },
-    { id: "list", label: "List View", icon: ViewList },
+    { id: "grid", label: "Grid View", icon: MdGridView },
+    { id: "calendar", label: "Calendar", icon: MdCalendarMonth, route: "CalendarScreen" },
+    { id: "list", label: "List View", icon: MdViewList },
   ];
 
   const handleViewPress = () => {
@@ -90,128 +93,132 @@ const Menu: React.FC<MenuProps> = ({
     }
   };
 
-  const renderViewSection = () => {
-    if (!isExpanded) return null;
-
-    return (
-      <Animated.View
-        style={[
-          styles.subMenuContent,
-          {
-            opacity: subMenuOpacity,
-            transform: [{ translateX: subMenuTranslateX }],
-          },
-        ]}
-      >
-        {views.map((view) => (
-          <TouchableOpacity
-            key={view.id}
-            style={[
-              styles.row,
-              styles.rowFlexBox,
-              currentView === view.id && styles.selectedRow,
-            ]}
-            onPress={() => handleViewSelect(view)}
-          >
-            <Text
-              style={[
-                styles.subMenuLabel,
-                currentView === view.id && styles.selectedLabel,
-              ]}
-              numberOfLines={2}
-            >
-              {view.label}
-            </Text>
-            <view.icon
-              width={24}
-              height={24}
-              style={[
-                styles.icon,
-                currentView === view.id && styles.selectedIcon,
-              ]}
-            />
-          </TouchableOpacity>
-        ))}
-      </Animated.View>
-    );
+  const closeMenu = () => {
+    toggleMenu();
+    setIsExpanded(false);
   };
 
   return (
-    <Modal visible={menuVisible} transparent animationType="none">
-      <View style={styles.menuContainer}>
-        <TouchableOpacity
-          style={styles.overlayTouchable}
-          onPress={() => {
-            toggleMenu();
-            setIsExpanded(false);
-          }}
-        />
-        <Animated.View
-          style={[
-            styles.menuContent,
-            {
-              opacity: menuOpacity,
-              transform: [{ scale: menuScale }],
-            },
-          ]}
-        >
-          <View style={styles.section}>
-            <TouchableOpacity
-              style={[styles.row, styles.rowFlexBox]}
-              onPress={() => {
-                navigation.navigate("SelectItems", { mode: "edit" });
-                toggleMenu();
-              }}
+    <Modal 
+      visible={menuVisible} 
+      transparent 
+      animationType="fade"
+      onRequestClose={closeMenu}
+    >
+      <TouchableWithoutFeedback onPress={closeMenu}>
+        <View style={styles.menuContainer}>
+          <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
+            <Animated.View
+              style={[
+                styles.menuContent,
+                {
+                  opacity: menuOpacity,
+                  transform: [{ scale: menuScale }],
+                },
+              ]}
             >
-              <Text style={styles.label}>Edit</Text>
-              <Editcontained width={24} height={24} style={styles.icon} />
-            </TouchableOpacity>
+              <View style={styles.section}>
+                <TouchableOpacity
+                  style={[styles.row, styles.rowFlexBox]}
+                  onPress={() => {
+                    navigation.navigate("SelectItems", { mode: "edit" });
+                    toggleMenu();
+                  }}
+                >
+                  <Text style={styles.label}>Edit</Text>
+                  <MdEdit size={24} style={styles.icon} />
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.row, styles.rowFlexBox]}
-              onPress={() => {
-                toggleMenu();
-              }}
-            >
-              <Text style={styles.label}>Theme</Text>
-              <Colorswatch02 width={24} height={24} style={styles.icon} />
-            </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.row, styles.rowFlexBox]}
+                  onPress={() => {
+                    toggleTheme();
+                    toggleMenu();
+                  }}
+                >
+                  <Text style={styles.label}>Theme</Text>
+                  <MdPalette size={24} style={styles.icon} />
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.row, styles.rowFlexBox, styles.viewRow]}
-              onPress={handleViewPress}
-            >
-              <Text style={styles.label}>View</Text>
-              <Chevronright width={24} height={24} style={styles.icon} />
-            </TouchableOpacity>
-          </View>
+                <TouchableOpacity
+                  style={[styles.row, styles.rowFlexBox, styles.viewRow]}
+                  onPress={handleViewPress}
+                >
+                  <Text style={styles.label}>View</Text>
+                  <MdChevronRight size={24} style={styles.icon} />
+                </TouchableOpacity>
+              </View>
 
-          <View style={styles.section}>
-            <TouchableOpacity
-              style={[styles.row, styles.rowFlexBox]}
-              onPress={() => {
-                navigation.navigate("ArchiveScreen");
-                toggleMenu();
-              }}
-            >
-              <Text style={styles.label}>Archived</Text>
-              <Box width={24} height={24} style={styles.icon} />
-            </TouchableOpacity>
+              <View style={styles.section}>
+                <TouchableOpacity
+                  style={[styles.row, styles.rowFlexBox]}
+                  onPress={() => {
+                    navigation.navigate("ArchiveScreen");
+                    toggleMenu();
+                  }}
+                >
+                  <Text style={styles.label}>Archived</Text>
+                  <MdArchive size={24} style={styles.icon} />
+                </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.row, styles.rowFlexBox]}
-              onPress={() => {
-                navigation.navigate("SettingsScreen");
-                toggleMenu();
-              }}
-            >
-              <Text style={styles.label}>Settings</Text>
-              <Settings width={24} height={24} style={styles.icon} />
-            </TouchableOpacity>
-          </View>
-        </Animated.View>
-        {renderViewSection()}
-      </View>
+                <TouchableOpacity
+                  style={[styles.row, styles.rowFlexBox]}
+                  onPress={() => {
+                    navigation.navigate("SettingsScreen");
+                    toggleMenu();
+                  }}
+                >
+                  <Text style={styles.label}>Settings</Text>
+                  <MdSettings size={24} style={styles.icon} />
+                </TouchableOpacity>
+              </View>
+            </Animated.View>
+          </TouchableWithoutFeedback>
+
+          {isExpanded && (
+            <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
+              <Animated.View
+                style={[
+                  styles.subMenuContent,
+                  {
+                    opacity: subMenuOpacity,
+                    transform: [{ translateX: subMenuTranslateX }],
+                  },
+                ]}
+              >
+                {views.map((view) => (
+                  <TouchableOpacity
+                    key={view.id}
+                    style={[
+                      styles.row,
+                      styles.rowFlexBox,
+                      currentView === view.id && styles.selectedRow,
+                    ]}
+                    onPress={() => handleViewSelect(view)}
+                  >
+                    <Text
+                      style={[
+                        styles.subMenuLabel,
+                        currentView === view.id && styles.selectedLabel,
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {view.label}
+                    </Text>
+                    <view.icon
+                      size={24}
+                      style={[
+                        styles.icon,
+                        currentView === view.id && styles.selectedIcon,
+                      ]}
+                    />
+                  </TouchableOpacity>
+                ))}
+              </Animated.View>
+            </TouchableWithoutFeedback>
+          )}
+        </View>
+      </TouchableWithoutFeedback>
     </Modal>
   );
 };
@@ -220,13 +227,6 @@ const styles = StyleSheet.create({
   menuContainer: {
     flex: 1,
     backgroundColor: "rgba(0, 0, 0, 0.5)",
-    justifyContent: "flex-start",
-    alignItems: "flex-start",
-    flexDirection: "row",
-  },
-  overlayTouchable: {
-    flex: 1,
-    width: "100%",
   },
   menuContent: {
     position: "absolute",
@@ -239,6 +239,7 @@ const styles = StyleSheet.create({
     borderColor: Color.colorDarkgray,
     borderStyle: "solid",
     overflow: "hidden",
+    zIndex: 10,
   },
   subMenuContent: {
     position: "absolute",
@@ -251,6 +252,7 @@ const styles = StyleSheet.create({
     borderColor: Color.colorDarkgray,
     borderStyle: "solid",
     overflow: "hidden",
+    zIndex: 11,
   },
   section: {
     paddingTop: Padding.p_5xs,
@@ -268,6 +270,9 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     borderColor: Color.colorDarkgray,
     borderStyle: "solid",
+  },
+  rowFlexBox: {
+    alignItems: "center",
   },
   label: {
     flex: 1,
@@ -287,6 +292,7 @@ const styles = StyleSheet.create({
   },
   icon: {
     marginLeft: Gap.gap_md,
+    color: Color.orangeDarkTextHeading,
   },
   selectedRow: {
     backgroundColor: Color.orangeDarkAccent,
@@ -302,4 +308,4 @@ const styles = StyleSheet.create({
   }
 });
 
-export default Menu;``
+export default Menu;

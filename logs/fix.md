@@ -47,7 +47,7 @@
 
 ---
 
-  ## Bugs
+## Bugs
 
 - [ ] **Menu doesn't close after tapping outside the menu, and it doesn't work everywhere**  
   
