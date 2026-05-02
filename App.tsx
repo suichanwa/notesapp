@@ -1,6 +1,6 @@
 import * as React from "react";
 import { NavigationContainer } from "@react-navigation/native";
-import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { createStackNavigator } from "@react-navigation/stack";
 import { useFonts } from "expo-font";
 import { Animated, Easing, StatusBar } from 'react-native';
 import HomeScreen from "./screens/HomeScreen";
@@ -17,7 +17,7 @@ import ViewNoteScreen from "./screens/ViewNoteScreen";
 import { ThemeProvider } from "./util/ThemeContext";
 import { RootStackParamList } from "./types/app";
 
-const Stack = createNativeStackNavigator<RootStackParamList>();
+const Stack = createStackNavigator<RootStackParamList>();
 
 const screenTransition = {
   gestureEnabled: true,

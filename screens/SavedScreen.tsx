@@ -130,7 +130,7 @@ const SavedScreen = () => {
             style={[styles.trailingIcon, styles.iconSpaceBlock]}
             onPress={toggleSelectionMode}
           >
-            <Editcontained width={24} height={24} style={styles.icon} />
+            <Editcontained width={24} height={24} />
           </TouchableOpacity>
         </View>
       </View>
@@ -151,19 +151,19 @@ const SavedScreen = () => {
             style={styles.tab1}
             onPress={() => navigation.navigate("HomeScreen")}
           >
-            <Trailingicon21 width={24} height={24} style={styles.icon} />
+            <Trailingicon21 width={24} height={24} />
             <Text style={[styles.tabText, styles.tabTextNormal]}>Notes</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.tab1}>
-            <Checkcontained width={24} height={24} style={styles.icon} />
+            <Checkcontained width={24} height={24} />
             <Text style={[styles.tabText, styles.tabTextNormal]}>To-Dos</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.tab1}>
-            <Lock01 width={24} height={24} style={styles.icon} />
+            <Lock01 width={24} height={24} />
             <Text style={[styles.tabText, styles.tabTextNormal]}>Locked</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.tab1}>
-            <Trailingicon2 width={24} height={24} style={styles.iconActive} />
+            <Trailingicon2 width={24} height={24} />
             <Text style={[styles.tabText, styles.tabTextActive]}>Saved</Text>
           </TouchableOpacity>
         </View>

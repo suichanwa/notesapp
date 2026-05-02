@@ -41,7 +41,7 @@ const TodosScreen = () => {
           style={[styles.leadingIcon, styles.iconSpaceBlock]}
           onPress={toggleMenu}
         >
-          <Leadingicon width={24} height={24} style={styles.icon} />
+          <Leadingicon width={24} height={24} />
         </TouchableOpacity>
         <Text style={styles.title}>To-Do List</Text>
         <View style={styles.placeholder} />

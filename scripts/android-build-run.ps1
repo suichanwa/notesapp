@@ -5,7 +5,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Require-Command {
+function Test-CommandAvailable {
     param([string]$Name)
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
         throw "Missing required command: $Name"
@@ -18,7 +18,7 @@ $apkPath = Join-Path $androidDir "app/build/outputs/apk/debug/app-debug.apk"
 $appId = "com.yourcompany.notesapp"
 $activity = "$appId/.MainActivity"
 
-Require-Command "adb"
+Test-CommandAvailable "adb"
 
 if (-not $SkipBuild) {
     Push-Location $androidDir

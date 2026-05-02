@@ -78,7 +78,7 @@ const Menu: React.FC<MenuProps> = ({
     id: string;
     label: string;
     icon: React.ComponentType<{ size?: number; style?: { color?: string } }>;
-    route?: keyof RootStackParamList;
+    route?: "CalendarScreen";
   };
 
   const views: ViewOption[] = [
