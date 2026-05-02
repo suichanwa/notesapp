@@ -1,9 +1,9 @@
-$ErrorActionPreference = "Stop"
-
 param(
     [switch]$SkipBuild,
     [switch]$SkipMetro
 )
+
+$ErrorActionPreference = "Stop"
 
 function Require-Command {
     param([string]$Name)

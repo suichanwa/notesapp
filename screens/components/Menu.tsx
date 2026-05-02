@@ -20,7 +20,9 @@ import {
 } from "react-icons/md";
 import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
 import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useTheme } from "../../util/ThemeContext";
+import { RootStackParamList } from "../../types/app";
 
 interface MenuProps {
   menuVisible: boolean;
@@ -35,7 +37,7 @@ const Menu: React.FC<MenuProps> = ({
   currentView,
   onViewChange,
 }) => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { theme, toggleTheme } = useTheme();
   const [isExpanded, setIsExpanded] = React.useState(false);
   const [animation] = React.useState(new Animated.Value(0));
@@ -72,7 +74,14 @@ const Menu: React.FC<MenuProps> = ({
     outputRange: [0, 0.5, 1],
   });
 
-  const views = [
+  type ViewOption = {
+    id: string;
+    label: string;
+    icon: React.ComponentType<{ size?: number; style?: { color?: string } }>;
+    route?: keyof RootStackParamList;
+  };
+
+  const views: ViewOption[] = [
     { id: "grid", label: "Grid View", icon: MdGridView },
     { id: "calendar", label: "Calendar", icon: MdCalendarMonth, route: "CalendarScreen" },
     { id: "list", label: "List View", icon: MdViewList },
@@ -82,7 +91,7 @@ const Menu: React.FC<MenuProps> = ({
     setIsExpanded(!isExpanded);
   };
 
-  const handleViewSelect = (view) => {
+  const handleViewSelect = (view: ViewOption) => {
     if (view.route) {
       navigation.navigate(view.route);
       toggleMenu();
@@ -207,10 +216,12 @@ const Menu: React.FC<MenuProps> = ({
                     </Text>
                     <view.icon
                       size={24}
-                      style={[
-                        styles.icon,
-                        currentView === view.id && styles.selectedIcon,
-                      ]}
+                      style={{
+                        color:
+                          currentView === view.id
+                            ? Color.orangeDarkBg
+                            : Color.orangeDarkTextHeading,
+                      }}
                     />
                   </TouchableOpacity>
                 ))}

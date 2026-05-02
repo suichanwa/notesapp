@@ -1,6 +1,7 @@
 import * as React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import NoteList from "./components/NoteList";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Color, Padding, FontFamily, FontSize } from "./styles/GlobalStyles";
@@ -9,11 +10,12 @@ import Lock01 from "../assets/Lock.svg";
 import Checkcontained from "../assets/check-contained.svg";
 import Trailingicon2 from "../assets/trailingIcon2.svg";
 import Trailingicon21 from "../assets/trailingIcon2_.svg";
+import { Note, RootStackParamList } from "../types/app";
 
 const SavedScreen = () => {
-  const navigation = useNavigation();
-  const [notes, setNotes] = React.useState([]);
-  const [selectedNotes, setSelectedNotes] = React.useState([]);
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const [notes, setNotes] = React.useState<Note[]>([]);
+  const [selectedNotes, setSelectedNotes] = React.useState<number[]>([]);
   const [isGridView, setIsGridView] = React.useState(true);
   const [selectionMode, setSelectionMode] = React.useState(false);
 
@@ -32,8 +34,8 @@ const SavedScreen = () => {
     try {
       const savedNotes = await AsyncStorage.getItem("notes");
       if (savedNotes) {
-        const allNotes = JSON.parse(savedNotes);
-        const bookmarkedNotes = allNotes.filter(note => note.isSaved);
+        const allNotes: Note[] = JSON.parse(savedNotes);
+        const bookmarkedNotes = allNotes.filter((note: Note) => note.isSaved);
         setNotes(bookmarkedNotes);
       }
     } catch (error) {
@@ -41,7 +43,7 @@ const SavedScreen = () => {
     }
   };
 
-  const handleSelectNote = (noteId) => {
+  const handleSelectNote = (noteId: number) => {
     setSelectedNotes(prev => {
       if (prev.includes(noteId)) {
         return prev.filter(id => id !== noteId);
@@ -51,20 +53,20 @@ const SavedScreen = () => {
     });
   };
 
-  const handleAction = async (action) => {
+  const handleAction = async (action: "unsave" | "delete") => {
     if (selectedNotes.length === 0) return;
 
-    let updatedNotes = [...notes];
+    const updatedNotes = [...notes];
     
     switch (action) {
       case 'unsave':
         try {
           const savedNotes = await AsyncStorage.getItem("notes");
-          let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
+          let allNotes: Note[] = savedNotes ? JSON.parse(savedNotes) : [];
           
           selectedNotes.forEach(index => {
             const noteToUnsave = { ...updatedNotes[index], isSaved: false };
-            allNotes = allNotes.map(note => 
+            allNotes = allNotes.map((note: Note) => 
               note.id === noteToUnsave.id ? noteToUnsave : note
             );
           });
@@ -86,10 +88,10 @@ const SavedScreen = () => {
       case 'delete':
         try {
           const savedNotes = await AsyncStorage.getItem("notes");
-          let allNotes = savedNotes ? JSON.parse(savedNotes) : [];
+          let allNotes: Note[] = savedNotes ? JSON.parse(savedNotes) : [];
           
           const noteIdsToDelete = selectedNotes.map(index => notes[index].id);
-          allNotes = allNotes.filter(note => !noteIdsToDelete.includes(note.id));
+          allNotes = allNotes.filter((note: Note) => !noteIdsToDelete.includes(note.id));
           
           await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
           

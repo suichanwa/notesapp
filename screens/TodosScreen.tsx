@@ -1,13 +1,16 @@
 import * as React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
 import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Color, Padding, FontFamily, FontSize } from "./styles/GlobalStyles";
 import TabBar from "./components/TabBar";
 import Leadingicon from "../assets/leadingIcon_.svg";
 import Menu from "./components/Menu";
+import { RootStackParamList } from "../types/app";
 
 const TodosScreen = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const [menuVisible, setMenuVisible] = React.useState(false);
   const [currentView, setCurrentView] = React.useState('list');
 
@@ -15,7 +18,7 @@ const TodosScreen = () => {
     setMenuVisible(!menuVisible);
   };
 
-  const handleViewChange = async (newView) => {
+  const handleViewChange = async (newView: string) => {
     setCurrentView(newView);
     try {
       await AsyncStorage.setItem('preferredView', newView);

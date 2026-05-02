@@ -15,8 +15,9 @@ import { Color } from "./screens/styles/GlobalStyles";
 import CreateNoteScreen from "./screens/CreateNoteScreen";
 import ViewNoteScreen from "./screens/ViewNoteScreen";
 import { ThemeProvider } from "./util/ThemeContext";
+import { RootStackParamList } from "./types/app";
 
-const Stack = createNativeStackNavigator();
+const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const screenTransition = {
   gestureEnabled: true,
