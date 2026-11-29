@@ -1,4 +1,4 @@
-package com.yourcompany.notesapp
+package com.suichanwa.notesapp
 
 import android.os.Build
 import android.os.Bundle

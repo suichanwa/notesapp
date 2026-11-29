@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "notesapp",
+    "name": "Notes",
     "slug": "notesapp",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -13,10 +13,11 @@
       "backgroundColor": "#030000"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": false,
+      "bundleIdentifier": "com.suichanwa.notesapp"
     },
     "android": {
-      "package": "com.yourcompany.notesapp",
+      "package": "com.suichanwa.notesapp",
       "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",

@@ -7,7 +7,7 @@ const CHECKBOX_CHECKED_RE = /^-\s*\[[xX]\]\s*/;
 export interface ParsedLine {
   index: number;
   raw: string;
-  type: "checkbox" | "heading" | "bullet" | "quote" | "text";
+  type: "checkbox" | "heading" | "bullet" | "quote" | "table" | "text";
   checked?: boolean;
   text: string;
 }
@@ -15,6 +15,14 @@ export interface ParsedLine {
 export function parseContentLines(content: string): ParsedLine[] {
   if (!content) return [];
   return content.split("\n").map((raw, index) => {
+    if (raw.startsWith("[table] ")) {
+      return {
+        index,
+        raw,
+        type: "table",
+        text: raw.slice(8),
+      };
+    }
     if (CHECKBOX_CHECKED_RE.test(raw)) {
       return {
         index,

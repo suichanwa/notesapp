@@ -7,7 +7,7 @@ import {
   Modal,
   Pressable,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { NoteFilter, SortBy } from "../../types/app";
 import { Border, FontFamily, FontSize } from "../styles/GlobalStyles";
 import { useTheme } from "../../util/ThemeContext";

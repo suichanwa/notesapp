@@ -5,7 +5,7 @@ import {
   TouchableOpacity,
   StyleSheet,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { FontFamily, FontSize, Border } from "../styles/GlobalStyles";
 import { useTheme } from "../../util/ThemeContext";
 

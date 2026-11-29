@@ -10,6 +10,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   AppSettings,
   Note,
+  NoteAttachment,
   NoteFormat,
   TodoItem,
   ViewMode,
@@ -38,6 +39,7 @@ interface CreateNoteInput {
   isLocked?: boolean;
   isArchived?: boolean;
   format?: NoteFormat;
+  attachments?: NoteAttachment[];
 }
 
 interface UpdateNoteInput {
@@ -48,6 +50,7 @@ interface UpdateNoteInput {
   isLocked?: boolean;
   isArchived?: boolean;
   format?: NoteFormat;
+  attachments?: NoteAttachment[];
 }
 
 interface NotesContextValue {
@@ -111,6 +114,7 @@ function normalizeNote(raw: Partial<Note>, fallbackIndex: number): Note {
     isLocked: Boolean(raw.isLocked),
     isArchived: Boolean(raw.isArchived),
     format: raw.format,
+    attachments: Array.isArray(raw.attachments) ? raw.attachments : undefined,
   };
 }
 
@@ -203,13 +207,34 @@ export const NotesProvider: React.FC<{ children: React.ReactNode }> = ({
     );
   }, []);
 
-  const setViewMode = useCallback((mode: ViewMode) => {
-    setViewModeState(mode);
-  }, []);
+  // Persist chosen view mode permanently so it never resets back
+  const setViewMode = useCallback(
+    (mode: ViewMode) => {
+      setViewModeState(mode);
+      setSettings((prev) => {
+        if (prev.defaultViewMode === mode) return prev;
+        const next: AppSettings = { ...prev, defaultViewMode: mode };
+        persistSettings(next);
+        return next;
+      });
+    },
+    [persistSettings]
+  );
 
   const toggleViewMode = useCallback(() => {
-    setViewModeState((prev) => (prev === "grid" ? "list" : "grid"));
-  }, []);
+    setViewModeState((prevMode) => {
+      const nextMode: ViewMode = prevMode === "grid" ? "list" : "grid";
+      setSettings((prevSettings) => {
+        const nextSettings: AppSettings = {
+          ...prevSettings,
+          defaultViewMode: nextMode,
+        };
+        persistSettings(nextSettings);
+        return nextSettings;
+      });
+      return nextMode;
+    });
+  }, [persistSettings]);
 
   const addNote = useCallback(
     (input: CreateNoteInput): Note => {
@@ -226,6 +251,10 @@ export const NotesProvider: React.FC<{ children: React.ReactNode }> = ({
         isLocked: Boolean(input.isLocked),
         isArchived: Boolean(input.isArchived),
         format: input.format,
+        attachments:
+          input.attachments && input.attachments.length > 0
+            ? input.attachments
+            : undefined,
       };
       setNotes((prev) => {
         const next = [newNote, ...prev];
@@ -285,7 +314,6 @@ export const NotesProvider: React.FC<{ children: React.ReactNode }> = ({
           return {
             ...note,
             [field]: nextVal,
-            // Archiving unpins cleanly
             ...(field === "isArchived" && nextVal ? { isPinned: false } : {}),
           };
         });

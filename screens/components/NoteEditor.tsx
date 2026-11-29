@@ -12,16 +12,20 @@ import {
   Alert,
   Modal,
   BackHandler,
+  Image,
   TextStyle,
   NativeSyntheticEvent,
   TextInputSelectionChangeEventData,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+  DrawingStroke,
   Note,
+  NoteAttachment,
   NoteFontSize,
   NoteFormat,
+  NoteTableData,
   TextAlign,
   TextStyleRange,
 } from "../../types/app";
@@ -47,8 +51,19 @@ import {
   normalizeSpans,
   segmentTextWithSpans,
 } from "../../util/richText";
+import {
+  looksLikeFormattedMarkdown,
+  parseMarkdownToBlocks,
+} from "../../util/markdownImport";
+import {
+  pickImageFromGallery,
+  takePhotoWithCamera,
+} from "../../util/mediaStorage";
+import { DrawingModal } from "./DrawingModal";
+import { DrawingPreview } from "./DrawingPreview";
+import { TableBlockView } from "./TableBlockView";
 
-type BlockType = "text" | "checkbox" | "heading" | "bullet" | "quote";
+type BlockType = "text" | "checkbox" | "heading" | "bullet" | "quote" | "table";
 
 interface EditorBlock {
   id: string;
@@ -56,12 +71,14 @@ interface EditorBlock {
   text: string;
   checked?: boolean;
   spans: TextStyleRange[];
+  table?: NoteTableData;
 }
 
 interface EditorSnapshot {
   title: string;
   blocks: EditorBlock[];
   format: NoteFormat;
+  attachments: NoteAttachment[];
 }
 
 interface SelectionState {
@@ -77,6 +94,7 @@ interface NoteEditorProps {
     title: string;
     content: string;
     format: NoteFormat;
+    attachments: NoteAttachment[];
     isPinned: boolean;
     isSaved: boolean;
     isLocked: boolean;
@@ -94,7 +112,8 @@ function makeBlockId(): string {
 
 function contentToBlocks(
   content: string,
-  blockSpans?: Record<number, TextStyleRange[]>
+  blockSpans?: Record<number, TextStyleRange[]>,
+  blockTables?: Record<number, NoteTableData>
 ): EditorBlock[] {
   if (!content) {
     return [{ id: makeBlockId(), type: "text", text: "", spans: [] }];
@@ -104,10 +123,25 @@ function contentToBlocks(
     return [{ id: makeBlockId(), type: "text", text: "", spans: [] }];
   }
 
-  // Merge consecutive plain "text" lines into a single multiline text block
-  // so pressing Enter in normal body text never switches TextInputs or dismisses the keyboard.
   const blocks: EditorBlock[] = [];
   for (const line of parsed) {
+    if (line.type === "table") {
+      const storedTable = blockTables?.[line.index];
+      if (storedTable) {
+        blocks.push({
+          id: makeBlockId(),
+          type: "table",
+          text: line.text,
+          spans: [],
+          table: {
+            headers: [...storedTable.headers],
+            rows: storedTable.rows.map((r) => [...r]),
+          },
+        });
+        continue;
+      }
+    }
+
     const lineSpans = blockSpans?.[line.index] ?? [];
     const prev = blocks[blocks.length - 1];
     if (line.type === "text" && prev && prev.type === "text") {
@@ -129,24 +163,39 @@ function contentToBlocks(
     } else {
       blocks.push({
         id: makeBlockId(),
-        type: line.type,
+        type: line.type === "table" ? "text" : line.type,
         text: line.text,
         checked: line.checked,
         spans: normalizeSpans(lineSpans, line.text.length),
       });
     }
   }
-  return blocks;
+  return blocks.length > 0
+    ? blocks
+    : [{ id: makeBlockId(), type: "text", text: "", spans: [] }];
 }
 
 function serializeBlocks(blocks: EditorBlock[]): {
   content: string;
   blockSpans: Record<number, TextStyleRange[]>;
+  blockTables: Record<number, NoteTableData>;
 } {
   const lines: string[] = [];
   const blockSpans: Record<number, TextStyleRange[]> = {};
+  const blockTables: Record<number, NoteTableData> = {};
 
   for (const block of blocks) {
+    if (block.type === "table" && block.table) {
+      const lineIdx = lines.length;
+      const summary = block.table.headers.filter(Boolean).join(" | ") || "Table";
+      lines.push(`[table] ${summary}`);
+      blockTables[lineIdx] = {
+        headers: [...block.table.headers],
+        rows: block.table.rows.map((r) => [...r]),
+      };
+      continue;
+    }
+
     if (block.type === "text") {
       const subLines = block.text.split("\n");
       let charOffset = 0;
@@ -188,13 +237,19 @@ function serializeBlocks(blocks: EditorBlock[]): {
     }
   }
 
-  return { content: lines.join("\n"), blockSpans };
+  return { content: lines.join("\n"), blockSpans, blockTables };
 }
 
 function cloneBlocks(blocks: EditorBlock[]): EditorBlock[] {
   return blocks.map((b) => ({
     ...b,
     spans: b.spans.map((sp) => ({ ...sp })),
+    table: b.table
+      ? {
+          headers: [...b.table.headers],
+          rows: b.table.rows.map((r) => [...r]),
+        }
+      : undefined,
   }));
 }
 
@@ -215,9 +270,33 @@ function buildTextDecoration(
   return "none";
 }
 
+function extractInsertedSlice(oldText: string, newText: string): {
+  prefix: string;
+  inserted: string;
+  suffix: string;
+} {
+  let prefixLen = 0;
+  const minLen = Math.min(oldText.length, newText.length);
+  while (prefixLen < minLen && oldText[prefixLen] === newText[prefixLen]) {
+    prefixLen += 1;
+  }
+  let suffixLen = 0;
+  while (
+    suffixLen < minLen - prefixLen &&
+    oldText[oldText.length - 1 - suffixLen] ===
+      newText[newText.length - 1 - suffixLen]
+  ) {
+    suffixLen += 1;
+  }
+  return {
+    prefix: newText.slice(0, prefixLen),
+    inserted: newText.slice(prefixLen, newText.length - suffixLen),
+    suffix: newText.slice(newText.length - suffixLen),
+  };
+}
+
 /**
- * Toolbar button that never steals focus from the active Android TextInput,
- * preventing keyboard dismissal and text-selection clearing on Android 14-16.
+ * Toolbar button that never steals focus from the active Android TextInput.
  */
 const ToolbarButton: React.FC<{
   onPress: () => void;
@@ -251,7 +330,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     () =>
       contentToBlocks(
         initialNote?.content ?? "",
-        initialNote?.format?.blockSpans
+        initialNote?.format?.blockSpans,
+        initialNote?.format?.blockTables
       ),
     [initialNote?.id]
   );
@@ -274,6 +354,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [title, setTitle] = useState(initialNote?.title ?? "");
   const [blocks, setBlocks] = useState<EditorBlock[]>(initialBlocks);
   const [format, setFormat] = useState<NoteFormat>(initialFormat);
+  const [attachments, setAttachments] = useState<NoteAttachment[]>(
+    initialNote?.attachments ?? []
+  );
   const [typingStyle, setTypingStyle] = useState<InlineStyleAttrs>({
     bold: Boolean(initialNote?.format?.bold),
     italic: Boolean(initialNote?.format?.italic),
@@ -301,6 +384,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   });
   const [formatDrawerOpen, setFormatDrawerOpen] = useState(false);
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
+  const [mediaSheetVisible, setMediaSheetVisible] = useState(false);
+  const [drawingModalVisible, setDrawingModalVisible] = useState(false);
+  const [editingDrawing, setEditingDrawing] = useState<NoteAttachment | null>(
+    null
+  );
+  const [lightboxImageUri, setLightboxImageUri] = useState<string | null>(null);
 
   // Undo / Redo history stacks
   const [undoStack, setUndoStack] = useState<EditorSnapshot[]>([]);
@@ -323,6 +412,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       title: initialNote?.title ?? "",
       content: initialNote?.content ?? "",
       blockSpans: initialNote?.format?.blockSpans ?? {},
+      blockTables: initialNote?.format?.blockTables ?? {},
+      attachments: initialNote?.attachments ?? [],
       textAlign: initialFormat.textAlign ?? "left",
       fontSize: initialFormat.fontSize ?? "normal",
       cardColor: initialFormat.cardColor ?? null,
@@ -338,6 +429,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       title,
       content: serialized.content,
       blockSpans: serialized.blockSpans,
+      blockTables: serialized.blockTables,
+      attachments,
       textAlign: format.textAlign ?? "left",
       fontSize: format.fontSize ?? "normal",
       cardColor: format.cardColor ?? null,
@@ -350,6 +443,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [
     title,
     serialized,
+    attachments,
     format.textAlign,
     format.fontSize,
     format.cardColor,
@@ -372,11 +466,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           title,
           blocks: cloneBlocks(blocks),
           format: { ...format },
+          attachments: [...attachments],
         },
       ]);
       setRedoStack([]);
     },
-    [title, blocks, format]
+    [title, blocks, format, attachments]
   );
 
   const handleUndo = () => {
@@ -384,12 +479,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const previous = undoStack[undoStack.length - 1];
     setRedoStack((prev) => [
       ...prev,
-      { title, blocks: cloneBlocks(blocks), format: { ...format } },
+      {
+        title,
+        blocks: cloneBlocks(blocks),
+        format: { ...format },
+        attachments: [...attachments],
+      },
     ]);
     setUndoStack((prev) => prev.slice(0, -1));
     setTitle(previous.title);
     setBlocks(cloneBlocks(previous.blocks));
     setFormat({ ...previous.format });
+    setAttachments([...previous.attachments]);
   };
 
   const handleRedo = () => {
@@ -397,23 +498,35 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const next = redoStack[redoStack.length - 1];
     setUndoStack((prev) => [
       ...prev,
-      { title, blocks: cloneBlocks(blocks), format: { ...format } },
+      {
+        title,
+        blocks: cloneBlocks(blocks),
+        format: { ...format },
+        attachments: [...attachments],
+      },
     ]);
     setRedoStack((prev) => prev.slice(0, -1));
     setTitle(next.title);
     setBlocks(cloneBlocks(next.blocks));
     setFormat({ ...next.format });
+    setAttachments([...next.attachments]);
   };
 
   const handleSavePress = useCallback(() => {
     const hasContent =
       title.trim().length > 0 ||
-      blocks.some((b) => b.text.trim().length > 0 || b.type === "checkbox");
+      attachments.length > 0 ||
+      blocks.some(
+        (b) =>
+          b.text.trim().length > 0 ||
+          b.type === "checkbox" ||
+          b.type === "table"
+      );
 
     if (!hasContent) {
       Alert.alert(
         "Empty Note",
-        "Write something before saving, or tap Discard to go back.",
+        "Write something, add media, or draw a sketch before saving.",
         [
           { text: "Keep Editing", style: "cancel" },
           { text: "Discard", style: "destructive", onPress: onCancel },
@@ -422,13 +535,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
 
+    let derivedTitle = deriveNoteTitle(title, serialized.content);
+    if (derivedTitle === "Untitled" && attachments.length > 0) {
+      derivedTitle =
+        attachments[0].type === "drawing" ? "Sketch Note" : "Photo Note";
+    }
+
     onSave({
-      title: deriveNoteTitle(title, serialized.content),
+      title: derivedTitle,
       content: serialized.content,
       format: {
         ...format,
         blockSpans: serialized.blockSpans,
+        blockTables:
+          Object.keys(serialized.blockTables).length > 0
+            ? serialized.blockTables
+            : undefined,
       },
+      attachments,
       isPinned,
       isSaved,
       isLocked,
@@ -439,6 +563,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     blocks,
     serialized,
     format,
+    attachments,
     isPinned,
     isSaved,
     isLocked,
@@ -517,7 +642,71 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return cur;
   };
 
+  /**
+   * Automatically detect & import pasted formatted text from ChatGPT / Markdown / Notion.
+   */
   const handleChangeBlockText = (id: string, nextText: string) => {
+    const target = blocks.find((b) => b.id === id);
+    if (!target) return;
+
+    const growth = nextText.length - target.text.length;
+    if (growth >= 6) {
+      const { prefix, inserted, suffix } = extractInsertedSlice(
+        target.text,
+        nextText
+      );
+      if (looksLikeFormattedMarkdown(inserted)) {
+        pushHistory(true);
+        const imported = parseMarkdownToBlocks(inserted).map((b) => ({
+          id: makeBlockId(),
+          type: b.type,
+          text: b.text,
+          checked: b.checked,
+          spans: b.spans,
+          table: b.table,
+        }));
+
+        const replacement: EditorBlock[] = [];
+        if (prefix.trim().length > 0) {
+          replacement.push({
+            id: target.id,
+            type: target.type,
+            text: prefix.trimEnd(),
+            checked: target.checked,
+            spans: normalizeSpans(target.spans, prefix.trimEnd().length),
+          });
+        }
+        replacement.push(...imported);
+        if (suffix.trim().length > 0) {
+          replacement.push({
+            id: makeBlockId(),
+            type: "text",
+            text: suffix.trimStart(),
+            spans: [],
+          });
+        }
+        // Always ensure a trailing text block after a table so user can continue typing
+        const lastRep = replacement[replacement.length - 1];
+        if (lastRep && lastRep.type === "table") {
+          replacement.push({
+            id: makeBlockId(),
+            type: "text",
+            text: "",
+            spans: [],
+          });
+        }
+
+        setBlocks((prev) => {
+          const idx = prev.findIndex((b) => b.id === id);
+          if (idx === -1) return prev;
+          const next = [...prev];
+          next.splice(idx, 1, ...replacement);
+          return next;
+        });
+        return;
+      }
+    }
+
     pushHistory(false);
     setBlocks((prev) =>
       prev.map((blk) => {
@@ -531,6 +720,41 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         return { ...blk, text: nextText, spans: nextSpans };
       })
     );
+  };
+
+  /**
+   * Manually convert raw Markdown already inside the note into rich formatted blocks.
+   */
+  const handleFormatExistingMarkdown = () => {
+    pushHistory(true);
+    const nextBlocks: EditorBlock[] = [];
+    for (const blk of blocks) {
+      if (blk.type === "table") {
+        nextBlocks.push(blk);
+        continue;
+      }
+      if (blk.type === "text" && looksLikeFormattedMarkdown(blk.text)) {
+        const parsed = parseMarkdownToBlocks(blk.text);
+        for (const item of parsed) {
+          nextBlocks.push({
+            id: makeBlockId(),
+            type: item.type,
+            text: item.text,
+            checked: item.checked,
+            spans: item.spans,
+            table: item.table,
+          });
+        }
+      } else {
+        nextBlocks.push(blk);
+      }
+    }
+    const last = nextBlocks[nextBlocks.length - 1];
+    if (last && last.type === "table") {
+      nextBlocks.push({ id: makeBlockId(), type: "text", text: "", spans: [] });
+    }
+    setBlocks(nextBlocks);
+    setMoreMenuVisible(false);
   };
 
   const handleToggleBlockCheckbox = (id: string) => {
@@ -548,9 +772,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (idx === -1) return;
     const current = blocks[idx];
 
-    if (current.type === "text") return;
+    if (current.type === "text" || current.type === "table") return;
 
-    // Pressing Enter on an empty special block reverts it to plain text
     if (current.text.trim() === "") {
       setBlocks((prev) =>
         prev.map((blk) =>
@@ -585,10 +808,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (idx === -1) return;
     const current = blocks[idx];
 
-    if (current.text === "") {
+    if (current.text === "" && current.type !== "table") {
       pushHistory(true);
       if (current.type !== "text") {
-        // First backspace removes checkbox/heading/bullet/quote prefix
         setBlocks((prev) =>
           prev.map((blk) =>
             blk.id === id
@@ -599,17 +821,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       } else if (blocks.length > 1) {
         const prevBlock = blocks[Math.max(0, idx - 1)];
         setBlocks((prev) => prev.filter((blk) => blk.id !== id));
-        focusBlock(prevBlock.id);
+        if (prevBlock.type !== "table") {
+          focusBlock(prevBlock.id);
+        }
       }
     }
   };
 
-  const handleToggleBlockType = (targetType: BlockType) => {
+  const handleToggleBlockType = (targetType: Exclude<BlockType, "table">) => {
     pushHistory(true);
     const current = activeBlock;
-    if (!current) return;
+    if (!current || current.type === "table") return;
 
-    // Clicking active block type again reverts to plain text
     if (current.type === targetType) {
       setBlocks((prev) =>
         prev.map((blk) =>
@@ -621,7 +844,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
 
-    // Adding a checkbox or bullet when current text block has text creates a new row below
     if (
       (targetType === "checkbox" || targetType === "bullet") &&
       current.text.trim().length > 0 &&
@@ -655,18 +877,18 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     );
   };
 
-  /**
-   * Toggle inline bold / italic / underline / strikethrough:
-   * - If user highlighted a word or range -> formats ONLY the selected range and preserves selection.
-   * - If no text is highlighted -> toggles active typing format for newly typed text.
-   */
   const handleToggleInlineStyle = (
     key: "bold" | "italic" | "underline" | "strikethrough"
   ) => {
     const sel = getEffectiveSelection();
     const targetBlock = blocks.find((b) => b.id === sel.blockId) ?? activeBlock;
 
-    if (targetBlock && sel.blockId === targetBlock.id && sel.end > sel.start) {
+    if (
+      targetBlock &&
+      targetBlock.type !== "table" &&
+      sel.blockId === targetBlock.id &&
+      sel.end > sel.start
+    ) {
       pushHistory(true);
       const currentlyActive = isStyleActiveInRange(
         targetBlock.spans,
@@ -692,7 +914,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         })
       );
 
-      // Keep the highlighted selection intact on Android/iOS without dismissing keyboard
       const preserved = { start: sel.start, end: sel.end };
       requestAnimationFrame(() => {
         const ref = inputRefs.current[targetBlock.id];
@@ -703,7 +924,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
 
-    // Caret only -> toggle typing style for next typed characters
     setTypingStyle((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
@@ -711,7 +931,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const sel = getEffectiveSelection();
     const targetBlock = blocks.find((b) => b.id === sel.blockId) ?? activeBlock;
 
-    if (targetBlock && sel.blockId === targetBlock.id && sel.end > sel.start) {
+    if (
+      targetBlock &&
+      targetBlock.type !== "table" &&
+      sel.blockId === targetBlock.id &&
+      sel.end > sel.start
+    ) {
       pushHistory(true);
       setBlocks((prev) =>
         prev.map((blk) => {
@@ -748,9 +973,73 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setFormat((prev) => ({ ...prev, ...patch }));
   };
 
-  // Compute toolbar active highlight state based on current selection or typingStyle
+  // Media & Drawing Handlers
+  const handleAddGalleryPhoto = async () => {
+    setMediaSheetVisible(false);
+    const attachment = await pickImageFromGallery();
+    if (attachment) {
+      pushHistory(true);
+      setAttachments((prev) => [...prev, attachment]);
+    }
+  };
+
+  const handleTakePhoto = async () => {
+    setMediaSheetVisible(false);
+    const attachment = await takePhotoWithCamera();
+    if (attachment) {
+      pushHistory(true);
+      setAttachments((prev) => [...prev, attachment]);
+    }
+  };
+
+  const handleOpenNewDrawing = () => {
+    setMediaSheetVisible(false);
+    setEditingDrawing(null);
+    setDrawingModalVisible(true);
+  };
+
+  const handleSaveDrawing = (payload: {
+    strokes: DrawingStroke[];
+    canvasWidth: number;
+    canvasHeight: number;
+  }) => {
+    pushHistory(true);
+    if (editingDrawing) {
+      setAttachments((prev) =>
+        prev.map((att) =>
+          att.id === editingDrawing.id
+            ? {
+                ...att,
+                strokes: payload.strokes,
+                canvasWidth: payload.canvasWidth,
+                canvasHeight: payload.canvasHeight,
+              }
+            : att
+        )
+      );
+    } else {
+      const next: NoteAttachment = {
+        id: `draw_${Date.now()}_${Math.floor(Math.random() * 10000)}`,
+        type: "drawing",
+        strokes: payload.strokes,
+        canvasWidth: payload.canvasWidth,
+        canvasHeight: payload.canvasHeight,
+        createdAt: new Date().toISOString(),
+      };
+      setAttachments((prev) => [...prev, next]);
+    }
+    setEditingDrawing(null);
+    setDrawingModalVisible(false);
+  };
+
+  const handleRemoveAttachment = (id: string) => {
+    pushHistory(true);
+    setAttachments((prev) => prev.filter((att) => att.id !== id));
+  };
+
   const hasActiveRangeSelection =
     Boolean(activeBlock) &&
+    activeBlock?.type !== "table" &&
     activeSelection.blockId === activeBlock?.id &&
     activeSelection.end > activeSelection.start;
 
@@ -954,7 +1243,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           returnKeyType="next"
           submitBehavior="submit"
           onSubmitEditing={() => {
-            if (blocks[0]) focusBlock(blocks[0].id);
+            if (blocks[0] && blocks[0].type !== "table") {
+              focusBlock(blocks[0].id);
+            }
           }}
         />
 
@@ -1015,8 +1306,41 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
         <View style={styles.blocksContainer}>
           {blocks.map((block, index) => {
+            if (block.type === "table" && block.table) {
+              return (
+                <TableBlockView
+                  key={block.id}
+                  table={block.table}
+                  onChange={(nextTable) => {
+                    pushHistory(false);
+                    setBlocks((prev) =>
+                      prev.map((b) =>
+                        b.id === block.id ? { ...b, table: nextTable } : b
+                      )
+                    );
+                  }}
+                  onRemove={() => {
+                    pushHistory(true);
+                    setBlocks((prev) => {
+                      const filtered = prev.filter((b) => b.id !== block.id);
+                      return filtered.length > 0
+                        ? filtered
+                        : [
+                            {
+                              id: makeBlockId(),
+                              type: "text",
+                              text: "",
+                              spans: [],
+                            },
+                          ];
+                    });
+                  }}
+                />
+              );
+            }
+
             const isChecked = block.type === "checkbox" && Boolean(block.checked);
-            const isMultiline = block.type === "text";
+            const isPlainText = block.type === "text";
 
             const commonProps = {
               ref: (el: TextInput | null) => {
@@ -1025,11 +1349,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               style: [
                 styles.blockInput,
                 baseInputStyle,
-                isMultiline && styles.multilineBlockInput,
+                isPlainText && blocks.length === 1 && styles.multilineBlockInput,
                 block.type === "heading" && {
                   fontFamily: FontFamily.bodyBold,
                   fontSize: bodyFontSize + 4,
                   lineHeight: bodyFontSize + 12,
+                  marginTop: index > 0 ? 8 : 0,
+                  marginBottom: 2,
                 },
                 block.type === "quote" && {
                   fontFamily: FontFamily.bodyItalic,
@@ -1052,8 +1378,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 },
               ],
               placeholder:
-                index === 0 && blocks.length === 1
-                  ? "Start typing your note..."
+                index === 0 && blocks.length === 1 && attachments.length === 0
+                  ? "Start typing or paste formatted text..."
                   : block.type === "checkbox"
                   ? "To-do item"
                   : block.type === "heading"
@@ -1070,7 +1396,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               ) => handleSelectionChange(block.id, e),
               onChangeText: (text: string) =>
                 handleChangeBlockText(block.id, text),
-              onSubmitEditing: isMultiline
+              onSubmitEditing: isPlainText
                 ? undefined
                 : () => handleSubmitBlock(block.id),
               onKeyPress: ({
@@ -1078,12 +1404,13 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               }: {
                 nativeEvent: { key: string };
               }) => handleBlockKeyPress(block.id, nativeEvent.key),
-              multiline: isMultiline,
-              submitBehavior: (isMultiline ? "newline" : "submit") as
+              multiline: true,
+              scrollEnabled: false,
+              submitBehavior: (isPlainText ? "newline" : "submit") as
                 | "newline"
                 | "submit",
               autoFocus: !initialNote && index === 0,
-              returnKeyType: (isMultiline ? "default" : "next") as
+              returnKeyType: (isPlainText ? "default" : "next") as
                 | "default"
                 | "next",
               selectionColor: theme.accent,
@@ -1138,9 +1465,89 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             );
           })}
         </View>
+
+        {/* Media & Drawing Attachments */}
+        {attachments.length > 0 && (
+          <View style={styles.attachmentsSection}>
+            {attachments.map((att) => (
+              <View
+                key={att.id}
+                style={[
+                  styles.attachmentCard,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                  },
+                ]}
+              >
+                {att.type === "image" && att.uri ? (
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={() => setLightboxImageUri(att.uri ?? null)}
+                  >
+                    <Image
+                      source={{ uri: att.uri }}
+                      style={[
+                        styles.attachmentImage,
+                        { aspectRatio: att.aspectRatio ?? 4 / 3 },
+                      ]}
+                      resizeMode="cover"
+                    />
+                  </TouchableOpacity>
+                ) : att.type === "drawing" && att.strokes ? (
+                  <TouchableOpacity
+                    activeOpacity={0.9}
+                    onPress={() => {
+                      setEditingDrawing(att);
+                      setDrawingModalVisible(true);
+                    }}
+                  >
+                    <DrawingPreview
+                      strokes={att.strokes}
+                      canvasWidth={att.canvasWidth}
+                      canvasHeight={att.canvasHeight}
+                      height={190}
+                    />
+                    <View
+                      style={[
+                        styles.editSketchBadge,
+                        { backgroundColor: theme.surfaceElevated },
+                      ]}
+                    >
+                      <MaterialIcons
+                        name="edit"
+                        size={12}
+                        color={theme.textHeading}
+                      />
+                      <Text
+                        style={[
+                          styles.editSketchText,
+                          { color: theme.textHeading },
+                        ]}
+                      >
+                        Tap to edit sketch
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                ) : null}
+
+                <TouchableOpacity
+                  style={[
+                    styles.removeAttBtn,
+                    { backgroundColor: "rgba(0,0,0,0.68)" },
+                  ]}
+                  onPress={() => handleRemoveAttachment(att.id)}
+                  accessibilityLabel="Remove attachment"
+                >
+                  <MaterialIcons name="close" size={16} color="#FFFFFF" />
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
 
-      {/* Extra Menu — Formatting Drawer (plain View so taps never dismiss keyboard) */}
+      {/* Extra Menu — Formatting Drawer */}
       {formatDrawerOpen && (
         <View
           style={[
@@ -1152,7 +1559,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           ]}
         >
           <View style={styles.formatDrawerContent}>
-            {/* Row 1: Inline Text Style + Alignment */}
             <View style={styles.formatRow}>
               <ToolbarButton
                 style={[
@@ -1264,7 +1670,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               })}
             </View>
 
-            {/* Row 2: Block Types + Size */}
             <View style={styles.formatRow}>
               <ToolbarButton
                 style={[
@@ -1379,7 +1784,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               })}
             </View>
 
-            {/* Row 3: Text Color Picker */}
             <View style={styles.swatchSection}>
               <Text
                 style={[styles.swatchLabel, { color: theme.textSecondary }]}
@@ -1416,7 +1820,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               </View>
             </View>
 
-            {/* Row 4: Card Background Tint */}
             <View style={styles.swatchSection}>
               <Text
                 style={[styles.swatchLabel, { color: theme.textSecondary }]}
@@ -1533,6 +1936,26 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               }
             />
           </ToolbarButton>
+
+          <ToolbarButton
+            style={styles.ctrlBtn}
+            onPress={() => setMediaSheetVisible(true)}
+            accessibilityLabel="Add media"
+          >
+            <MaterialIcons
+              name="add-photo-alternate"
+              size={22}
+              color={theme.textHeading}
+            />
+          </ToolbarButton>
+
+          <ToolbarButton
+            style={styles.ctrlBtn}
+            onPress={handleOpenNewDrawing}
+            accessibilityLabel="Draw sketch"
+          >
+            <MaterialIcons name="draw" size={22} color={theme.textHeading} />
+          </ToolbarButton>
         </View>
 
         <View style={styles.controlGroup}>
@@ -1574,6 +1997,121 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </View>
       </View>
 
+      {/* Media Picker Sheet */}
+      <Modal
+        visible={mediaSheetVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setMediaSheetVisible(false)}
+      >
+        <Pressable
+          style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}
+          onPress={() => setMediaSheetVisible(false)}
+        >
+          <Pressable
+            style={[
+              styles.moreSheet,
+              {
+                backgroundColor: theme.surfaceElevated,
+                borderColor: theme.border,
+              },
+            ]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <View
+              style={[styles.handle, { backgroundColor: theme.textSecondary }]}
+            />
+            <Text style={[styles.moreTitle, { color: theme.textHeading }]}>
+              Insert Media
+            </Text>
+            <View style={styles.moreList}>
+              <TouchableOpacity
+                style={[styles.moreRow, { backgroundColor: theme.surface }]}
+                onPress={handleAddGalleryPhoto}
+              >
+                <MaterialIcons
+                  name="photo-library"
+                  size={21}
+                  color={theme.accent}
+                />
+                <Text
+                  style={[styles.moreRowText, { color: theme.textHeading }]}
+                >
+                  Choose Photo from Gallery
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.moreRow, { backgroundColor: theme.surface }]}
+                onPress={handleTakePhoto}
+              >
+                <MaterialIcons
+                  name="photo-camera"
+                  size={21}
+                  color={theme.accent}
+                />
+                <Text
+                  style={[styles.moreRowText, { color: theme.textHeading }]}
+                >
+                  Take Photo
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.moreRow, { backgroundColor: theme.surface }]}
+                onPress={handleOpenNewDrawing}
+              >
+                <MaterialIcons name="draw" size={21} color={theme.accent} />
+                <Text
+                  style={[styles.moreRowText, { color: theme.textHeading }]}
+                >
+                  Draw Sketch
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Fullscreen Drawing Studio */}
+      <DrawingModal
+        visible={drawingModalVisible}
+        initialStrokes={editingDrawing?.strokes ?? []}
+        onSave={handleSaveDrawing}
+        onClose={() => {
+          setEditingDrawing(null);
+          setDrawingModalVisible(false);
+        }}
+      />
+
+      {/* Fullscreen Photo Lightbox */}
+      <Modal
+        visible={Boolean(lightboxImageUri)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLightboxImageUri(null)}
+      >
+        <Pressable
+          style={styles.lightboxBackdrop}
+          onPress={() => setLightboxImageUri(null)}
+        >
+          <TouchableOpacity
+            style={[
+              styles.lightboxClose,
+              { top: Math.max(insets.top, 16) + 8 },
+            ]}
+            onPress={() => setLightboxImageUri(null)}
+          >
+            <MaterialIcons name="close" size={26} color="#FFFFFF" />
+          </TouchableOpacity>
+          {lightboxImageUri && (
+            <Image
+              source={{ uri: lightboxImageUri }}
+              style={styles.lightboxImage}
+              resizeMode="contain"
+            />
+          )}
+        </Pressable>
+      </Modal>
+
       {/* More Settings Modal */}
       <Modal
         visible={moreMenuVisible}
@@ -1614,6 +2152,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               <Text style={[styles.statsText, { color: theme.textSecondary }]}>
                 {wordCount} {wordCount === 1 ? "word" : "words"} · {charCount}{" "}
                 chars
+                {attachments.length > 0
+                  ? ` · ${attachments.length} media`
+                  : ""}
               </Text>
               {initialNote && (
                 <Text
@@ -1626,6 +2167,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             </View>
 
             <View style={styles.moreList}>
+              <TouchableOpacity
+                style={[styles.moreRow, { backgroundColor: theme.surface }]}
+                onPress={handleFormatExistingMarkdown}
+              >
+                <MaterialIcons
+                  name="auto-awesome"
+                  size={20}
+                  color={theme.accent}
+                />
+                <Text style={[styles.moreRowText, { color: theme.textHeading }]}>
+                  Format Pasted Markdown
+                </Text>
+              </TouchableOpacity>
+
               <TouchableOpacity
                 style={[styles.moreRow, { backgroundColor: theme.surface }]}
                 onPress={() => {
@@ -1840,7 +2395,47 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
   },
   multilineBlockInput: {
-    minHeight: 80,
+    minHeight: 54,
+  },
+  attachmentsSection: {
+    marginTop: 16,
+    gap: 12,
+  },
+  attachmentCard: {
+    borderRadius: Border.br_xs,
+    borderWidth: 1,
+    overflow: "hidden",
+    position: "relative",
+  },
+  attachmentImage: {
+    width: "100%",
+    maxHeight: 300,
+  },
+  editSketchBadge: {
+    position: "absolute",
+    bottom: 8,
+    left: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 12,
+    opacity: 0.9,
+  },
+  editSketchText: {
+    fontFamily: FontFamily.captions,
+    fontSize: 11,
+  },
+  removeAttBtn: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
   },
   formatDrawer: {
     borderTopWidth: 1,
@@ -1910,17 +2505,17 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     borderTopWidth: 1,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     paddingTop: 6,
   },
   controlGroup: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
   },
   ctrlBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
@@ -1983,5 +2578,26 @@ const styles = StyleSheet.create({
   moreRowText: {
     fontFamily: FontFamily.body,
     fontSize: FontSize.body_size,
+  },
+  lightboxBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.94)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  lightboxClose: {
+    position: "absolute",
+    right: 18,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: "rgba(255,255,255,0.16)",
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+  },
+  lightboxImage: {
+    width: "94%",
+    height: "80%",
   },
 });

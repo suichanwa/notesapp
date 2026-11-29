@@ -20,6 +20,28 @@ export interface TextStyleRange {
   color?: string | null;
 }
 
+export interface NoteTableData {
+  headers: string[];
+  rows: string[][];
+}
+
+export interface DrawingStroke {
+  points: { x: number; y: number }[];
+  color: string;
+  width: number;
+}
+
+export interface NoteAttachment {
+  id: string;
+  type: "image" | "drawing";
+  uri?: string;
+  strokes?: DrawingStroke[];
+  canvasWidth?: number;
+  canvasHeight?: number;
+  aspectRatio?: number;
+  createdAt: string;
+}
+
 export interface NoteFormat {
   bold?: boolean;
   italic?: boolean;
@@ -30,6 +52,7 @@ export interface NoteFormat {
   textColor?: string | null;
   cardColor?: string | null;
   blockSpans?: Record<number, TextStyleRange[]>;
+  blockTables?: Record<number, NoteTableData>;
 }
 
 export interface Note {
@@ -43,6 +66,7 @@ export interface Note {
   isLocked: boolean;
   isArchived: boolean;
   format?: NoteFormat;
+  attachments?: NoteAttachment[];
 }
 
 export interface TodoItem {

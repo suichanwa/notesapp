@@ -8,7 +8,7 @@ import {
   Pressable,
   Alert,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Note } from "../../types/app";
 import { Border, FontFamily, FontSize } from "../styles/GlobalStyles";
 import { useTheme } from "../../util/ThemeContext";

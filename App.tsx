@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from "react";
-import { View, ActivityIndicator, StyleSheet, Platform } from "react-native";
+import { View, StyleSheet, Platform } from "react-native";
 import {
   NavigationContainer,
   DefaultTheme,
@@ -10,7 +10,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import * as SystemUI from "expo-system-ui";
-import { useFonts } from "expo-font";
+import { loadWebFonts } from "./util/loadWebFonts";
 
 import { RootStackParamList } from "./types/app";
 import { ThemeProvider, useTheme } from "./util/ThemeContext";
@@ -30,17 +30,11 @@ import SettingsScreen from "./screens/SettingsScreen";
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const AppNavigator: React.FC = () => {
-  const { theme, isDark, isThemeReady } = useTheme();
+  const { theme, isDark } = useTheme();
 
-  const [fontsLoaded] = useFonts({
-    "PublicSans-Regular": require("./assets/fonts/PublicSans-Regular.ttf"),
-    "PublicSans-Medium": require("./assets/fonts/PublicSans-Medium.ttf"),
-    "PublicSans-SemiBold": require("./assets/fonts/PublicSans-SemiBold.ttf"),
-    "PublicSans-Bold": require("./assets/fonts/PublicSans-Bold.ttf"),
-    "PublicSans-Italic": require("./assets/fonts/PublicSans-Italic.ttf"),
-    "PublicSans-BoldItalic": require("./assets/fonts/PublicSans-BoldItalic.ttf"),
-    "Inter-SemiBold": require("./assets/fonts/Inter_SemiBold.ttf"),
-  });
+  useEffect(() => {
+    loadWebFonts();
+  }, []);
 
   useEffect(() => {
     if (Platform.OS !== "web") {
@@ -64,14 +58,6 @@ const AppNavigator: React.FC = () => {
       },
     };
   }, [isDark, theme]);
-
-  if (!fontsLoaded || !isThemeReady) {
-    return (
-      <View style={[styles.loader, { backgroundColor: theme.bg }]}>
-        <ActivityIndicator size="large" color={theme.accent} />
-      </View>
-    );
-  }
 
   return (
     <View style={[styles.outerShell, { backgroundColor: theme.bg }]}>
@@ -163,10 +149,5 @@ const styles = StyleSheet.create({
     borderLeftWidth: 1,
     borderRightWidth: 1,
     overflow: "hidden",
-  },
-  loader: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
   },
 });

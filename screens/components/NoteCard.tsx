@@ -5,8 +5,9 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextStyle,
+  Image,
 } from "react-native";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { Note, ViewMode } from "../../types/app";
 import { Border, FontFamily, FontSize } from "../styles/GlobalStyles";
 import { useTheme } from "../../util/ThemeContext";
@@ -17,6 +18,7 @@ import {
   resolveNoteCardBackground,
 } from "../../util/noteUtils";
 import { segmentTextWithSpans } from "../../util/richText";
+import { DrawingPreview } from "./DrawingPreview";
 
 interface NoteCardProps {
   note: Note;
@@ -215,18 +217,69 @@ export const NoteCard: React.FC<NoteCardProps> = ({
       )}
 
       <View style={styles.bodyContainer}>
+        {note.attachments && note.attachments.length > 0 && (
+          <View style={styles.mediaThumbWrap}>
+            {note.attachments[0].type === "image" && note.attachments[0].uri ? (
+              <Image
+                source={{ uri: note.attachments[0].uri }}
+                style={styles.mediaThumb}
+                resizeMode="cover"
+              />
+            ) : note.attachments[0].type === "drawing" &&
+              note.attachments[0].strokes ? (
+              <DrawingPreview
+                strokes={note.attachments[0].strokes}
+                canvasWidth={note.attachments[0].canvasWidth}
+                canvasHeight={note.attachments[0].canvasHeight}
+                height={viewMode === "grid" ? 72 : 96}
+              />
+            ) : null}
+          </View>
+        )}
+
         {parsedLines.length === 0 ? (
-          <Text
-            style={[
-              styles.bodyText,
-              { color: theme.textSecondary, fontStyle: "italic" },
-            ]}
-            numberOfLines={2}
-          >
-            Empty note
-          </Text>
+          !(note.attachments && note.attachments.length > 0) && (
+            <Text
+              style={[
+                styles.bodyText,
+                { color: theme.textSecondary, fontStyle: "italic" },
+              ]}
+              numberOfLines={2}
+            >
+              Empty note
+            </Text>
+          )
         ) : (
           parsedLines.map((line) => {
+            if (line.type === "table") {
+              return (
+                <View
+                  key={line.index}
+                  style={[
+                    styles.tablePreviewPill,
+                    {
+                      backgroundColor: theme.system,
+                      borderColor: theme.border,
+                    },
+                  ]}
+                >
+                  <MaterialIcons
+                    name="table-chart"
+                    size={12}
+                    color={theme.accent}
+                  />
+                  <Text
+                    style={[
+                      styles.tablePreviewText,
+                      { color: theme.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {line.text}
+                  </Text>
+                </View>
+              );
+            }
             if (line.type === "checkbox") {
               return (
                 <View key={line.index} style={styles.checkRow}>
@@ -357,42 +410,62 @@ export const NoteCard: React.FC<NoteCardProps> = ({
         <Text style={[styles.timestamp, { color: theme.textSecondary }]}>
           {formatRelativeTime(note.updatedAt || note.createdAt)}
         </Text>
-        {checklistStats.total > 0 && (
-          <View
-            style={[
-              styles.checkPill,
-              {
-                backgroundColor:
-                  checklistStats.completed === checklistStats.total
-                    ? theme.accentSoft
-                    : theme.system,
-              },
-            ]}
-          >
-            <MaterialIcons
-              name="check-circle-outline"
-              size={11}
-              color={
-                checklistStats.completed === checklistStats.total
-                  ? theme.accent
-                  : theme.textSecondary
-              }
-            />
-            <Text
+        <View style={styles.footerPills}>
+          {note.attachments && note.attachments.length > 0 && (
+            <View
+              style={[styles.checkPill, { backgroundColor: theme.system }]}
+            >
+              <MaterialIcons
+                name={
+                  note.attachments[0].type === "drawing" ? "draw" : "image"
+                }
+                size={11}
+                color={theme.textSecondary}
+              />
+              <Text
+                style={[styles.checkPillText, { color: theme.textSecondary }]}
+              >
+                {note.attachments.length}
+              </Text>
+            </View>
+          )}
+          {checklistStats.total > 0 && (
+            <View
               style={[
-                styles.checkPillText,
+                styles.checkPill,
                 {
-                  color:
+                  backgroundColor:
                     checklistStats.completed === checklistStats.total
-                      ? theme.accent
-                      : theme.textSecondary,
+                      ? theme.accentSoft
+                      : theme.system,
                 },
               ]}
             >
-              {checklistStats.completed}/{checklistStats.total}
-            </Text>
-          </View>
-        )}
+              <MaterialIcons
+                name="check-circle-outline"
+                size={11}
+                color={
+                  checklistStats.completed === checklistStats.total
+                    ? theme.accent
+                    : theme.textSecondary
+                }
+              />
+              <Text
+                style={[
+                  styles.checkPillText,
+                  {
+                    color:
+                      checklistStats.completed === checklistStats.total
+                        ? theme.accent
+                        : theme.textSecondary,
+                  },
+                ]}
+              >
+                {checklistStats.completed}/{checklistStats.total}
+              </Text>
+            </View>
+          )}
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -503,5 +576,35 @@ const styles = StyleSheet.create({
   checkPillText: {
     fontFamily: FontFamily.captions,
     fontSize: 10,
+  },
+  footerPills: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  mediaThumbWrap: {
+    marginBottom: 6,
+    borderRadius: 8,
+    overflow: "hidden",
+  },
+  mediaThumb: {
+    width: "100%",
+    height: 82,
+    borderRadius: 8,
+  },
+  tablePreviewPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 7,
+    paddingVertical: 4,
+    borderRadius: 6,
+    borderWidth: 1,
+    marginTop: 2,
+  },
+  tablePreviewText: {
+    flex: 1,
+    fontFamily: FontFamily.captions,
+    fontSize: 11,
   },
 });

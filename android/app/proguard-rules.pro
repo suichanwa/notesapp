@@ -1,14 +1,23 @@
-# Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in /usr/local/Cellar/android-sdk/24.3.3/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ProGuard / R8 rules for React Native + Expo
 
-# react-native-reanimated
--keep class com.swmansion.reanimated.** { *; }
--keep class com.facebook.react.turbomodule.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
 
-# Add any project specific keep options here:
+# Expo modules & reflection-loaded native packages
+-keep class expo.modules.** { *; }
+-keep interface expo.modules.** { *; }
+-keep class com.facebook.react.** { *; }
+-keep class com.facebook.hermes.** { *; }
+-keep class com.facebook.jni.** { *; }
+
+# Native libraries
+-keep class com.swmansion.** { *; }
+-keep class com.horcrux.svg.** { *; }
+-keep class com.reactnativecommunity.asyncstorage.** { *; }
+-keep class com.th3rdwave.safeareacontext.** { *; }
+
+-dontwarn expo.modules.**
+-dontwarn com.facebook.react.**
+-dontwarn com.facebook.infer.**
+-dontwarn javax.annotation.**
+-dontwarn org.bouncycastle.**
+-dontwarn com.google.android.gms.**

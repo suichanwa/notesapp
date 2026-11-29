@@ -11,7 +11,7 @@ import {
   Alert,
 } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { MaterialIcons } from "@expo/vector-icons";
+import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { RootStackParamList } from "../types/app";
 import { useTheme } from "../util/ThemeContext";
 import { useNotes } from "../store";

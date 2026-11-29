@@ -1,4 +1,4 @@
-package com.yourcompany.notesapp
+package com.suichanwa.notesapp
 
 import android.app.Application
 import android.content.res.Configuration
