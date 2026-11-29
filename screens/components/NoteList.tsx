@@ -1,98 +1,82 @@
-import * as React from "react";
-import { View, Text, FlatList, StyleSheet } from "react-native";
-import NoteCard from "./NoteCard";
-import { Color, Gap, Padding } from "../styles/GlobalStyles";
+import React from "react";
+import { FlatList, StyleSheet, View } from "react-native";
+import { Note, ViewMode } from "../../types/app";
+import { NoteCard } from "./NoteCard";
 
 interface NoteListProps {
-  notes: any[];
-  isGridView: boolean;
-  selectable?: boolean;
-  selectedNotes?: number[];
-  onSelectNote?: (index: number) => void;
-  onUpdateNotes?: (notes: any[]) => void;
+  notes: Note[];
+  viewMode: ViewMode;
+  isSelectMode?: boolean;
+  selectedNoteIds?: number[];
+  onNotePress: (note: Note) => void;
+  onNoteLongPress?: (note: Note) => void;
+  onToggleSave?: (note: Note) => void;
+  onMorePress?: (note: Note) => void;
+  ListHeaderComponent?: React.ReactElement | null;
+  ListEmptyComponent?: React.ReactElement | null;
+  bottomPadding?: number;
 }
 
-const NoteList: React.FC<NoteListProps> = ({ 
-  notes, 
-  isGridView, 
-  selectable = false, 
-  selectedNotes = [], 
-  onSelectNote,
-  onUpdateNotes
+export const NoteList: React.FC<NoteListProps> = ({
+  notes,
+  viewMode,
+  isSelectMode = false,
+  selectedNoteIds = [],
+  onNotePress,
+  onNoteLongPress,
+  onToggleSave,
+  onMorePress,
+  ListHeaderComponent,
+  ListEmptyComponent,
+  bottomPadding = 140,
 }) => {
-  const handleUpdateNotes = (updatedNotes: any[]) => {
-    const nonArchivedNotes = updatedNotes.filter(note => !note.isArchived);
-    onUpdateNotes && onUpdateNotes(nonArchivedNotes);
-  };
+  const isGrid = viewMode === "grid";
 
   return (
-    <View style={styles.container}>
-      {notes.length === 0 ? (
-        <View style={styles.emptyStateContainer}>
-          <Text style={styles.nothingHere}>Nothing here :(</Text>
-          <Text style={styles.thereAreNo}>
-            There are no available notes yet, it's time to create one!
-          </Text>
-        </View>
-      ) : (
-        <FlatList
-          data={notes}
-          keyExtractor={(item) => item.id.toString()}
-          numColumns={isGridView ? 2 : 1}
-          key={isGridView ? 'grid' : 'list'}
-          contentContainerStyle={styles.listContainer}
-          showsVerticalScrollIndicator={true}
-          style={styles.flatList}
-          renderItem={({ item, index }) => (
-            <NoteCard 
-              note={item} 
-              isGridView={isGridView}
-              selectable={selectable}
-              isSelected={selectedNotes.includes(index)}
-              onSelect={() => onSelectNote && onSelectNote(index)}
-              onUpdate={handleUpdateNotes}
-            />
-          )}
+    <FlatList
+      key={viewMode}
+      data={notes}
+      keyExtractor={(item) => String(item.id)}
+      numColumns={isGrid ? 2 : 1}
+      columnWrapperStyle={isGrid ? styles.columnWrapper : undefined}
+      contentContainerStyle={[
+        styles.contentContainer,
+        notes.length === 0 && styles.emptyContainer,
+        { paddingBottom: bottomPadding },
+      ]}
+      showsVerticalScrollIndicator={false}
+      ListHeaderComponent={ListHeaderComponent}
+      ListEmptyComponent={ListEmptyComponent}
+      renderItem={({ item }) => (
+        <NoteCard
+          note={item}
+          viewMode={viewMode}
+          isSelectMode={isSelectMode}
+          isSelected={selectedNoteIds.includes(item.id)}
+          onPress={() => onNotePress(item)}
+          onLongPress={
+            onNoteLongPress ? () => onNoteLongPress(item) : undefined
+          }
+          onToggleSave={onToggleSave ? () => onToggleSave(item) : undefined}
+          onMorePress={onMorePress ? () => onMorePress(item) : undefined}
         />
       )}
-    </View>
+    />
   );
 };
 
+export const NoteListSpacer: React.FC = () => <View style={{ height: 4 }} />;
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    width: '100%',
+  contentContainer: {
+    paddingHorizontal: 14,
+    paddingTop: 6,
   },
-  flatList: {
-    flex: 1,
-    width: '100%',
+  emptyContainer: {
+    flexGrow: 1,
   },
-  listContainer: {
-    padding: Padding.p_base,
-    paddingBottom: 90, // Add padding at bottom for FAB and TabBar
-  },
-  emptyStateContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: Padding.p_base,
-  },
-  nothingHere: {
-    fontSize: 24,
-    letterSpacing: -0.6,
-    textAlign: "center",
-    color: Color.orangeDarkTextHeading,
-    marginBottom: Gap.gap_sm,
-  },
-  thereAreNo: {
-    fontSize: 15,
-    letterSpacing: -0.1,
-    lineHeight: 20,
-    fontFamily: "PublicSans-Regular",
-    color: Color.orangeDarkTextSecondary,
-    textAlign: "center",
+  columnWrapper: {
+    justifyContent: "space-between",
+    gap: 10,
   },
 });
-
-export default NoteList;

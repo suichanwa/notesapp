@@ -1,322 +1,336 @@
-import * as React from "react";
+import React, { useState } from "react";
 import {
   View,
   Text,
   TouchableOpacity,
-  Modal,
   StyleSheet,
-  Animated,
-  TouchableWithoutFeedback,
+  Modal,
+  Pressable,
 } from "react-native";
-import { 
-  MdEdit, 
-  MdPalette, 
-  MdViewList, 
-  MdGridView, 
-  MdArchive, 
-  MdSettings, 
-  MdCalendarMonth, 
-  MdChevronRight 
-} from "react-icons/md";
-import { Color, Padding, FontFamily, FontSize, Border, Gap } from "../styles/GlobalStyles";
-import { useNavigation } from "@react-navigation/native";
-import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { MaterialIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import {
+  Border,
+  FontFamily,
+  FontSize,
+  THEME_ACCENTS,
+} from "../styles/GlobalStyles";
 import { useTheme } from "../../util/ThemeContext";
-import { RootStackParamList } from "../../types/app";
+import { useNotes } from "../../store";
 
 interface MenuProps {
-  menuVisible: boolean;
-  toggleMenu: () => void;
-  currentView: string;
-  onViewChange: (view: string) => void;
+  visible: boolean;
+  onClose: () => void;
+  onEdit?: () => void;
+  onToggleView?: () => void;
+  onCalendarView: () => void;
+  onArchived: () => void;
+  onSettings: () => void;
+  showEdit?: boolean;
+  showViewToggle?: boolean;
 }
 
-const Menu: React.FC<MenuProps> = ({
-  menuVisible,
-  toggleMenu,
-  currentView,
-  onViewChange,
+export const Menu: React.FC<MenuProps> = ({
+  visible,
+  onClose,
+  onEdit,
+  onToggleView,
+  onCalendarView,
+  onArchived,
+  onSettings,
+  showEdit = true,
+  showViewToggle = true,
 }) => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const { theme, toggleTheme } = useTheme();
-  const [isExpanded, setIsExpanded] = React.useState(false);
-  const [animation] = React.useState(new Animated.Value(0));
+  const { theme, isDark, toggleTheme, accentName, setAccentName } = useTheme();
+  const { viewMode, notes } = useNotes();
+  const insets = useSafeAreaInsets();
+  const [themeExpanded, setThemeExpanded] = useState(false);
 
-  React.useEffect(() => {
-    const animate = (toValue: number) => {
-      Animated.timing(animation, {
-        toValue,
-        duration: 200,
-        useNativeDriver: true,
-      }).start();
-    };
+  const archivedCount = notes.filter((n) => n.isArchived).length;
 
-    animate(menuVisible ? 1 : 0);
-  }, [menuVisible, animation]);
-
-  const menuScale = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0.95, 1],
-  });
-
-  const menuOpacity = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1],
-  });
-
-  const subMenuTranslateX = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [180, 0],
-  });
-
-  const subMenuOpacity = animation.interpolate({
-    inputRange: [0, 0.5, 1],
-    outputRange: [0, 0.5, 1],
-  });
-
-  type ViewOption = {
-    id: string;
-    label: string;
-    icon: React.ComponentType<{ size?: number; style?: { color?: string } }>;
-    route?: "CalendarScreen";
-  };
-
-  const views: ViewOption[] = [
-    { id: "grid", label: "Grid View", icon: MdGridView },
-    { id: "calendar", label: "Calendar", icon: MdCalendarMonth, route: "CalendarScreen" },
-    { id: "list", label: "List View", icon: MdViewList },
-  ];
-
-  const handleViewPress = () => {
-    setIsExpanded(!isExpanded);
-  };
-
-  const handleViewSelect = (view: ViewOption) => {
-    if (view.route) {
-      navigation.navigate(view.route);
-      toggleMenu();
-    } else {
-      onViewChange(view.id);
-      setIsExpanded(false);
-      toggleMenu();
-    }
-  };
-
-  const closeMenu = () => {
-    toggleMenu();
-    setIsExpanded(false);
+  const handleClose = () => {
+    setThemeExpanded(false);
+    onClose();
   };
 
   return (
-    <Modal 
-      visible={menuVisible} 
-      transparent 
+    <Modal
+      visible={visible}
+      transparent
       animationType="fade"
-      onRequestClose={closeMenu}
+      onRequestClose={handleClose}
     >
-      <TouchableWithoutFeedback onPress={closeMenu}>
-        <View style={styles.menuContainer}>
-          <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-            <Animated.View
+      <Pressable
+        style={[styles.backdrop, { backgroundColor: theme.overlay }]}
+        onPress={handleClose}
+      >
+        <View style={styles.frameAlign}>
+          <Pressable
+            style={[
+              styles.menuCard,
+              {
+                marginTop: Math.max(insets.top, 8) + 52,
+                backgroundColor: theme.surfaceElevated,
+                borderColor: theme.border,
+              },
+            ]}
+            onPress={(e) => e.stopPropagation()}
+          >
+          {showEdit && onEdit && (
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                handleClose();
+                onEdit();
+              }}
+            >
+              <MaterialIcons
+                name="check-box"
+                size={20}
+                color={theme.textHeading}
+              />
+              <Text style={[styles.menuText, { color: theme.textHeading }]}>
+                Select Notes
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          {showViewToggle && onToggleView && (
+            <TouchableOpacity
+              style={styles.menuItem}
+              onPress={() => {
+                handleClose();
+                onToggleView();
+              }}
+            >
+              <MaterialIcons
+                name={viewMode === "grid" ? "view-agenda" : "grid-view"}
+                size={20}
+                color={theme.textHeading}
+              />
+              <Text style={[styles.menuText, { color: theme.textHeading }]}>
+                {viewMode === "grid" ? "List View" : "Grid View"}
+              </Text>
+            </TouchableOpacity>
+          )}
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => {
+              handleClose();
+              onCalendarView();
+            }}
+          >
+            <MaterialIcons
+              name="calendar-today"
+              size={20}
+              color={theme.textHeading}
+            />
+            <Text style={[styles.menuText, { color: theme.textHeading }]}>
+              Calendar View
+            </Text>
+          </TouchableOpacity>
+
+          <View style={[styles.divider, { backgroundColor: theme.divider }]} />
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => setThemeExpanded((prev) => !prev)}
+          >
+            <MaterialIcons name="palette" size={20} color={theme.accent} />
+            <Text style={[styles.menuText, { color: theme.textHeading }]}>
+              Theme
+            </Text>
+            <MaterialIcons
+              name={themeExpanded ? "expand-less" : "expand-more"}
+              size={20}
+              color={theme.textSecondary}
+            />
+          </TouchableOpacity>
+
+          {themeExpanded && (
+            <View
               style={[
-                styles.menuContent,
+                styles.themePanel,
                 {
-                  opacity: menuOpacity,
-                  transform: [{ scale: menuScale }],
+                  backgroundColor: theme.surface,
+                  borderColor: theme.border,
                 },
               ]}
             >
-              <View style={styles.section}>
-                <TouchableOpacity
-                  style={[styles.row, styles.rowFlexBox]}
-                  onPress={() => {
-                    navigation.navigate("SelectItems", { mode: "edit" });
-                    toggleMenu();
-                  }}
-                >
-                  <Text style={styles.label}>Edit</Text>
-                  <MdEdit size={24} style={styles.icon} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.row, styles.rowFlexBox]}
-                  onPress={() => {
-                    toggleTheme();
-                    toggleMenu();
-                  }}
-                >
-                  <Text style={styles.label}>Theme</Text>
-                  <MdPalette size={24} style={styles.icon} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.row, styles.rowFlexBox, styles.viewRow]}
-                  onPress={handleViewPress}
-                >
-                  <Text style={styles.label}>View</Text>
-                  <MdChevronRight size={24} style={styles.icon} />
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.section}>
-                <TouchableOpacity
-                  style={[styles.row, styles.rowFlexBox]}
-                  onPress={() => {
-                    navigation.navigate("ArchiveScreen");
-                    toggleMenu();
-                  }}
-                >
-                  <Text style={styles.label}>Archived</Text>
-                  <MdArchive size={24} style={styles.icon} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.row, styles.rowFlexBox]}
-                  onPress={() => {
-                    navigation.navigate("SettingsScreen");
-                    toggleMenu();
-                  }}
-                >
-                  <Text style={styles.label}>Settings</Text>
-                  <MdSettings size={24} style={styles.icon} />
-                </TouchableOpacity>
-              </View>
-            </Animated.View>
-          </TouchableWithoutFeedback>
-
-          {isExpanded && (
-            <TouchableWithoutFeedback onPress={(e) => e.stopPropagation()}>
-              <Animated.View
-                style={[
-                  styles.subMenuContent,
-                  {
-                    opacity: subMenuOpacity,
-                    transform: [{ translateX: subMenuTranslateX }],
-                  },
-                ]}
-              >
-                {views.map((view) => (
-                  <TouchableOpacity
-                    key={view.id}
-                    style={[
-                      styles.row,
-                      styles.rowFlexBox,
-                      currentView === view.id && styles.selectedRow,
-                    ]}
-                    onPress={() => handleViewSelect(view)}
-                  >
-                    <Text
+              <View style={styles.swatchRow}>
+                {THEME_ACCENTS.map((item) => {
+                  const active = accentName === item.id;
+                  return (
+                    <TouchableOpacity
+                      key={item.id}
+                      onPress={() => setAccentName(item.id)}
                       style={[
-                        styles.subMenuLabel,
-                        currentView === view.id && styles.selectedLabel,
+                        styles.swatch,
+                        {
+                          backgroundColor: item.swatch,
+                          borderColor: active
+                            ? theme.textHeading
+                            : "transparent",
+                        },
                       ]}
-                      numberOfLines={2}
+                      accessibilityLabel={`${item.label} theme`}
                     >
-                      {view.label}
-                    </Text>
-                    <view.icon
-                      size={24}
-                      style={{
-                        color:
-                          currentView === view.id
-                            ? Color.orangeDarkBg
-                            : Color.orangeDarkTextHeading,
-                      }}
-                    />
-                  </TouchableOpacity>
-                ))}
-              </Animated.View>
-            </TouchableWithoutFeedback>
+                      {active && (
+                        <MaterialIcons name="check" size={14} color="#FFFFFF" />
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+              <TouchableOpacity
+                style={[styles.modeToggle, { backgroundColor: theme.system }]}
+                onPress={toggleTheme}
+              >
+                <MaterialIcons
+                  name={isDark ? "light-mode" : "dark-mode"}
+                  size={16}
+                  color={theme.textHeading}
+                />
+                <Text
+                  style={[styles.modeToggleText, { color: theme.textHeading }]}
+                >
+                  {isDark ? "Switch to Light" : "Switch to Dark"}
+                </Text>
+              </TouchableOpacity>
+            </View>
           )}
+
+          <View style={[styles.divider, { backgroundColor: theme.divider }]} />
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => {
+              handleClose();
+              onArchived();
+            }}
+          >
+            <MaterialIcons
+              name="inventory-2"
+              size={20}
+              color={theme.textHeading}
+            />
+            <Text style={[styles.menuText, { color: theme.textHeading }]}>
+              Archived
+            </Text>
+            {archivedCount > 0 && (
+              <View
+                style={[styles.badge, { backgroundColor: theme.accentSoft }]}
+              >
+                <Text style={[styles.badgeText, { color: theme.accent }]}>
+                  {archivedCount}
+                </Text>
+              </View>
+            )}
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.menuItem}
+            onPress={() => {
+              handleClose();
+              onSettings();
+            }}
+          >
+            <MaterialIcons
+              name="settings"
+              size={20}
+              color={theme.textHeading}
+            />
+            <Text style={[styles.menuText, { color: theme.textHeading }]}>
+              Settings
+            </Text>
+          </TouchableOpacity>
+          </Pressable>
         </View>
-      </TouchableWithoutFeedback>
+      </Pressable>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  menuContainer: {
+  backdrop: {
     flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
+    alignItems: "center",
   },
-  menuContent: {
-    position: "absolute",
-    top: 108,
-    left: 16,
-    width: 180,
-    backgroundColor: Color.orangeDarkBg,
-    borderRadius: Border.br_xs,
+  frameAlign: {
+    width: "100%",
+    maxWidth: 460,
+    alignItems: "flex-start",
+    paddingHorizontal: 14,
+  },
+  menuCard: {
+    width: 248,
+    borderRadius: Border.br_xs + 2,
     borderWidth: 1,
-    borderColor: Color.colorDarkgray,
-    borderStyle: "solid",
-    overflow: "hidden",
-    zIndex: 10,
+    paddingVertical: 6,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.28,
+    shadowRadius: 16,
+    elevation: 10,
   },
-  subMenuContent: {
-    position: "absolute",
-    top: 196,
-    left: 196,
-    width: 180,
-    backgroundColor: Color.orangeDarkBg,
-    borderRadius: Border.br_xs,
-    borderWidth: 1,
-    borderColor: Color.colorDarkgray,
-    borderStyle: "solid",
-    overflow: "hidden",
-    zIndex: 11,
-  },
-  section: {
-    paddingTop: Padding.p_5xs,
-    borderBottomWidth: 0.5,
-    borderBottomColor: Color.colorDarkgray,
-  },
-  row: {
-    backgroundColor: Color.orangeDarkSystem,
-    borderBottomWidth: 0.5,
-    height: 44,
-    paddingHorizontal: Padding.p_base,
-    paddingVertical: 0,
+  menuItem: {
     flexDirection: "row",
     alignItems: "center",
-    alignSelf: "stretch",
-    borderColor: Color.colorDarkgray,
-    borderStyle: "solid",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 12,
   },
-  rowFlexBox: {
+  menuText: {
+    flex: 1,
+    fontFamily: FontFamily.menu,
+    fontSize: FontSize.menu_size - 1,
+  },
+  divider: {
+    height: 1,
+    marginVertical: 4,
+    marginHorizontal: 12,
+  },
+  themePanel: {
+    marginHorizontal: 10,
+    marginBottom: 6,
+    padding: 10,
+    borderRadius: Border.br_3xs,
+    borderWidth: 1,
+    gap: 10,
+  },
+  swatchRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
   },
-  label: {
-    flex: 1,
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.header5_size,
-    fontFamily: FontFamily.body,
-    lineHeight: 22,
-    letterSpacing: 0,
+  swatch: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  subMenuLabel: {
-    flex: 1,
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
-    lineHeight: 20,
-    letterSpacing: -0.1,
+  modeToggle: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    paddingVertical: 8,
+    borderRadius: 8,
   },
-  icon: {
-    marginLeft: Gap.gap_md,
-    color: Color.orangeDarkTextHeading,
+  modeToggleText: {
+    fontFamily: FontFamily.captions,
+    fontSize: 13,
   },
-  selectedRow: {
-    backgroundColor: Color.orangeDarkAccent,
+  badge: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 10,
   },
-  selectedLabel: {
-    color: Color.orangeDarkBg,
+  badgeText: {
+    fontFamily: FontFamily.captions,
+    fontSize: 12,
   },
-  selectedIcon: {
-    color: Color.orangeDarkBg,
-  },
-  viewRow: {
-    backgroundColor: Color.orangeDarkSystem,
-  }
 });
-
-export default Menu;

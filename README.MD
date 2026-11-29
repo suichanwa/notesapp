@@ -1,134 +1,27 @@
-Collecting workspace information
-
-I'll help you create documentation for your notes app project. Let's update both the 
-
-```markdown
 # Notes App
 
-A modern, feature-rich note-taking application built with React Native and Expo.
+Offline-first React Native (Expo SDK 52) Notes & To-Do application built from the Figma design specification.
 
 ## Features
 
-- 📝 Create and manage notes with titles and content
-- 📱 Grid/List view toggle
-- 🗂️ Archive functionality
-- 📅 Calendar view for date-based note organization
-- 📌 Pin important notes
-- 🔒 Lock sensitive notes
-- 💾 Save favorites
-- 🎨 Dark theme optimized
+- **Notes Workspace**: Grid and List views, live search, pin-to-top sorting, sort by time edited or time created, and quick filters (All, Pinned, Saved, With Checklists).
+- **Rich Note Editor**:
+  - Auto-generates headings from the first words of the note body when left empty (fallback `Untitled`).
+  - Interactive checklist rows (checking dims text to secondary + strikethrough; removing via toolbar toggle or Backspace).
+  - Text formatting drawer: Bold, Italic, Underline, Strikethrough, Headings, Bullet Lists, Quotes, Text Alignment (Left/Center/Right), Font Size (S/M/L), Text Color, and Note Card Tint.
+  - Undo / Redo history stack with inactive button states.
+  - Unsaved-changes confirmation on back navigation and quick-options drawer (Pin, Save, Lock, Archive, Word/Char stats, Delete).
+- **To-Dos**: Standalone task management (add, edit, complete, delete, hide completed, clear completed) plus live-synced checklists extracted from active notes.
+- **Locked Vault**: 4-digit PIN setup & keypad unlock screen protecting private locked notes, with quick vault lock and dedicated locked note creation.
+- **Saved & Archived**: Full search, bulk selection by note ID, unsave/unarchive, and delete confirmations.
+- **Calendar View**: Month/year jump picker, prev/next month navigation, Today shortcut, note date indicators, per-day note list, and pre-dated note creation.
+- **5 Color Themes × Dark & Light Modes**: Orange, Grey, Green, Blue, and Yellow palettes persisted in `AsyncStorage`.
+- **Settings**: Theme switcher, default layout & sort order, Hide Completed To-Dos toggle, Notifications toggle, Vault PIN management, Clear Archive, About, and Version info.
 
-## Technology Stack
+## Scripts
 
-- React Native
-- Expo
-- TypeScript
-- AsyncStorage for data persistence
-- React Navigation
-- SVG support
-
-## Project Structure
-
-```
-notesapp/
-├── assets/          # Images, icons, and fonts
-├── screens/         # Screen components
-│   ├── components/  # Reusable components
-│   ├── modals/     # Modal components
-│   └── styles/     # Styling files
-├── 
-
-App.tsx
-
-         # Main application file
-└── logs/           # Development logs and fixes
-```
-
-## Development Status
-
-For detailed information about the development process, bug fixes, and feature implementation, see our [development logs](logs/fix.md).
-
-## Getting Started
-
-1. Install dependencies:
 ```bash
 npm install
+npx tsc --noEmit
+npm run start
 ```
-
-2. Start the development server:
-```bash
-npm start
-```
-
-3. Run on Android:
-```bash
-npm run android
-```
-
-## License
-
-0BSD
-```
-
-And here's the content for [logs/fix.md](logs/fix.md):
-
-```markdown
-# Development Log
-
-## Project Planning Goals
-
-### Phase 1: Core Functionality ✅
-- Basic note creation and storage
-- Grid/List view implementation
-- Archive system
-- Note selection and batch operations
-
-### Phase 2: Advanced Features 🚧
-- Calendar view integration
-- Note categorization
-- Search functionality
-- Data persistence optimization
-
-### Phase 3: User Experience 📋
-- Smooth animations
-- Theme customization
-- Performance optimizations
-- Cross-device sync (future)
-
-## Implementation Notes
-
-### Core Features
-- Used AsyncStorage for local data persistence
-- Implemented modular component structure
-- Added SVG support for icons
-- Created consistent styling system
-
-### UI/UX Decisions
-- Dark theme as default
-- Grid/List view toggle
-- Bottom tab navigation
-- Floating action button for quick note creation
-
-### Known Issues & Future Improvements
-1. Calendar view date selection needs refinement
-2. Archive system could use batch operations
-3. Search functionality to be implemented
-4. Theme customization options pending
-
-## Version History
-
-### v1.0.0
-- Initial release with core functionality
-- Note creation and management
-- Archive system
-- Grid/List view toggle
-```
-
-These files provide:
-1. Clear project overview
-2. Feature documentation
-3. Setup instructions
-4. Development tracking
-5. Future planning
-6. Known issues
-

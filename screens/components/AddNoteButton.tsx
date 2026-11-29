@@ -1,59 +1,55 @@
-import * as React from "react";
-import { TouchableOpacity, Text, StyleSheet } from "react-native";
-import { useNavigation } from '@react-navigation/native';
-import { Color, Padding, FontFamily, FontSize } from "../styles/GlobalStyles";
-import Plus from "../../assets/Plus.svg";
+import React from "react";
+import { TouchableOpacity, StyleSheet } from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useTheme } from "../../util/ThemeContext";
 
-const AddNoteButton = () => {
-  const navigation = useNavigation();
+interface AddNoteButtonProps {
+  onPress: () => void;
+  hasTabBar?: boolean;
+  iconName?: keyof typeof MaterialIcons.glyphMap;
+}
 
-  const handlePress = () => {
-    navigation.navigate('CreateNote');
-  };
+export const AddNoteButton: React.FC<AddNoteButtonProps> = ({
+  onPress,
+  hasTabBar = true,
+  iconName = "add",
+}) => {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const bottomOffset = hasTabBar ? Math.max(insets.bottom, 8) + 74 : Math.max(insets.bottom, 16) + 16;
 
   return (
     <TouchableOpacity
-      style={styles.floatingActionButtonAtom}
-      onPress={handlePress}
-      activeOpacity={0.8}
+      style={[
+        styles.button,
+        {
+          backgroundColor: theme.accent,
+          bottom: bottomOffset,
+        },
+      ]}
+      onPress={onPress}
+      activeOpacity={0.85}
+      accessibilityLabel="Create note"
     >
-      <Plus width={24} height={24} style={styles.plusIcon} />
-      <Text style={styles.addNote}>Add Note</Text>
+      <MaterialIcons name={iconName} size={28} color={theme.onAccent} />
     </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
-  floatingActionButtonAtom: {
-    position: 'absolute',
-    right: 16,
-    bottom: 90,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Color.orangeDarkAccent,
-    paddingVertical: Padding.p_base,
-    paddingHorizontal: Padding.p_base,
-    borderRadius: 32,
-    shadowColor: "rgba(0, 0, 0, 0.08)",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowRadius: 7,
-    shadowOpacity: 1,
-    elevation: 7,
-    zIndex: 999,
-  },
-  plusIcon: {
-    marginRight: 8,
-    color: '#FFFFFF',
-  },
-  addNote: {
-    color: '#FFFFFF',
-    fontSize: FontSize.action_size,
-    fontFamily: FontFamily.captions,
-    fontWeight: "500",
+  button: {
+    position: "absolute",
+    right: 20,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    elevation: 8,
   },
 });
-
-export default AddNoteButton;

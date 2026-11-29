@@ -1,29 +1,50 @@
-// screens/components/MainContent.tsx
-import * as React from 'react';
-import { View, StyleSheet } from 'react-native';
-import NoteList from './NoteList';
-import AddNoteButton from './AddNoteButton';
-import { Gap } from '../styles/GlobalStyles';
+import React from "react";
+import { View, StyleSheet } from "react-native";
+import { Note, ViewMode } from "../../types/app";
+import { NoteList } from "./NoteList";
+import { EmptyNotes } from "./EmptyNotes";
 
 interface MainContentProps {
-  notes: any[];
-  isGridView: boolean;
-  onUpdateNotes?: (notes: any[]) => void;
+  notes: Note[];
+  viewMode: ViewMode;
+  onNotePress: (note: Note) => void;
+  onNoteLongPress?: (note: Note) => void;
+  onToggleSave?: (note: Note) => void;
+  onMorePress?: (note: Note) => void;
+  emptyTitle?: string;
+  emptySubtitle?: string;
+  onCreateFirstNote?: () => void;
 }
 
-const MainContent: React.FC<MainContentProps> = ({
+export const MainContent: React.FC<MainContentProps> = ({
   notes,
-  isGridView,
-  onUpdateNotes
+  viewMode,
+  onNotePress,
+  onNoteLongPress,
+  onToggleSave,
+  onMorePress,
+  emptyTitle,
+  emptySubtitle,
+  onCreateFirstNote,
 }) => {
   return (
     <View style={styles.container}>
       <NoteList
         notes={notes}
-        isGridView={isGridView}
-        onUpdateNotes={onUpdateNotes}
+        viewMode={viewMode}
+        onNotePress={onNotePress}
+        onNoteLongPress={onNoteLongPress}
+        onToggleSave={onToggleSave}
+        onMorePress={onMorePress}
+        ListEmptyComponent={
+          <EmptyNotes
+            title={emptyTitle}
+            subtitle={emptySubtitle}
+            actionLabel={onCreateFirstNote ? "Create Note" : undefined}
+            onAction={onCreateFirstNote}
+          />
+        }
       />
-      <AddNoteButton />
     </View>
   );
 };
@@ -31,10 +52,5 @@ const MainContent: React.FC<MainContentProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    zIndex: 1,
-    gap: Gap.gap_sm,
-    alignItems: 'center',
-  }
+  },
 });
-
-export default MainContent;

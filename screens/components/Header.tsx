@@ -1,95 +1,153 @@
-// screens/components/Header.tsx
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Color, Padding, FontFamily, FontSize } from '../styles/GlobalStyles';
-import Leadingicon from "../../assets/leadingIcon_.svg";
-import Lupa from "../../assets/lupa.svg";
-import Filter from "../../assets/filter.svg";
+import React from "react";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FontFamily, FontSize } from "../styles/GlobalStyles";
+import { useTheme } from "../../util/ThemeContext";
 
 interface HeaderProps {
-  onMenuPress: () => void;
-  onSearchPress: () => void;
-  onFilterPress: () => void;
-  onNavigate: (screen: string) => void;
+  title: string;
+  onMenuPress?: () => void;
+  onBackPress?: () => void;
+  onSearchPress?: () => void;
+  onFilterPress?: () => void;
+  hasActiveFilter?: boolean;
+  rightAction?: React.ReactNode;
 }
 
-const Header: React.FC<HeaderProps> = ({
+export const Header: React.FC<HeaderProps> = ({
+  title,
   onMenuPress,
+  onBackPress,
   onSearchPress,
-  onFilterPress
+  onFilterPress,
+  hasActiveFilter = false,
+  rightAction,
 }) => {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={[styles.headerNavigationBarWithTit, styles.barBg]}>
-      <View style={styles.navigationBar}>
-        <TouchableOpacity
-          style={[styles.leadingIcon, styles.iconSpaceBlock]}
-          onPress={onMenuPress}
+    <View
+      style={[
+        styles.container,
+        {
+          paddingTop: Math.max(insets.top, 8) + 4,
+          backgroundColor: theme.bg,
+        },
+      ]}
+    >
+      <View style={styles.sideSlot}>
+        {onBackPress ? (
+          <TouchableOpacity
+            onPress={onBackPress}
+            style={styles.iconButton}
+            accessibilityLabel="Back"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <MaterialIcons
+              name="arrow-back"
+              size={24}
+              color={theme.textHeading}
+            />
+          </TouchableOpacity>
+        ) : onMenuPress ? (
+          <TouchableOpacity
+            onPress={onMenuPress}
+            style={styles.iconButton}
+            accessibilityLabel="Open menu"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <MaterialIcons name="menu" size={24} color={theme.textHeading} />
+          </TouchableOpacity>
+        ) : null}
+      </View>
+
+      <View style={styles.titleContainer}>
+        <Text
+          style={[styles.title, { color: theme.textHeading }]}
+          numberOfLines={1}
         >
-          <Leadingicon width={24} height={24} />
-        </TouchableOpacity>
-        
-        <Text style={styles.title}>Notes</Text>
-        
-        <View style={[styles.trailingIcon, styles.iconSpaceBlock]}>
+          {title}
+        </Text>
+      </View>
+
+      <View style={[styles.sideSlot, styles.rightSlot]}>
+        {rightAction}
+        {onSearchPress && (
           <TouchableOpacity
             onPress={onSearchPress}
             style={styles.iconButton}
+            accessibilityLabel="Search"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Lupa width={24} height={24} />
+            <MaterialIcons name="search" size={23} color={theme.textHeading} />
           </TouchableOpacity>
-          
+        )}
+        {onFilterPress && (
           <TouchableOpacity
             onPress={onFilterPress}
             style={styles.iconButton}
+            accessibilityLabel="Filter and sort"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Filter width={24} height={24} />
+            <MaterialIcons
+              name="tune"
+              size={23}
+              color={hasActiveFilter ? theme.accent : theme.textHeading}
+            />
+            {hasActiveFilter && (
+              <View
+                style={[styles.filterDot, { backgroundColor: theme.accent }]}
+              />
+            )}
           </TouchableOpacity>
-        </View>
+        )}
       </View>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  headerNavigationBarWithTit: {
-    height: 104,
-    zIndex: 2,
-  },
-  barBg: {
-    backgroundColor: Color.orangeDarkBg,
-    overflow: "hidden",
-  },
-  navigationBar: {
+  container: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    padding: Padding.p_base,
-    paddingTop: 56,
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingBottom: 10,
   },
-  leadingIcon: {
-    flex: 1,
-    alignItems: "flex-start",
-  },
-  trailingIcon: {
-    flex: 1,
-    alignItems: "flex-end",
+  sideSlot: {
+    width: 84,
     flexDirection: "row",
+    alignItems: "center",
+  },
+  rightSlot: {
     justifyContent: "flex-end",
+    gap: 4,
+  },
+  titleContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   title: {
-    flex: 2,
-    textAlign: "center",
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.header5_size,
     fontFamily: FontFamily.screenHeader,
-    fontWeight: "600",
+    fontSize: FontSize.header5_size + 2,
+    letterSpacing: -0.2,
   },
   iconButton: {
-    marginLeft: 24,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  iconSpaceBlock: {
-    paddingVertical: 8,
-  }
+  filterDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
 });
-
-export default Header;

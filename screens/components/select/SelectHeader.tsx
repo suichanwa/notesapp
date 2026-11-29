@@ -1,83 +1,91 @@
-import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Color, Padding, FontFamily } from '../../styles/GlobalStyles';
+import React from "react";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FontFamily, FontSize } from "../../styles/GlobalStyles";
+import { useTheme } from "../../../util/ThemeContext";
 
 interface SelectHeaderProps {
-  onCancel: () => void;
-  onSelectAll: () => void;
   selectedCount: number;
   totalCount: number;
+  onCancel: () => void;
+  onToggleSelectAll: () => void;
 }
 
-const SelectHeader = ({ onCancel, onSelectAll, selectedCount, totalCount }: SelectHeaderProps) => {
+export const SelectHeader: React.FC<SelectHeaderProps> = ({
+  selectedCount,
+  totalCount,
+  onCancel,
+  onToggleSelectAll,
+}) => {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const allSelected = totalCount > 0 && selectedCount === totalCount;
+
   return (
-    <View style={styles.header}>
-      <View style={styles.navigationBar}>
-        <TouchableOpacity
-          style={styles.headerButton}
-          onPress={onCancel}
-        >
-          <Text style={styles.cancelText}>Cancel</Text>
-        </TouchableOpacity>
-        
-        <Text style={styles.title}>Select Items</Text>
-        
-        <TouchableOpacity
-          style={styles.headerButton}
-          onPress={onSelectAll}
-        >
-          <Text style={styles.selectAllText}>
-            {selectedCount === totalCount ? "Unselect All" : "Select All"}
-          </Text>
-        </TouchableOpacity>
-      </View>
+    <View
+      style={[
+        styles.header,
+        {
+          paddingTop: Math.max(insets.top, 8) + 4,
+          backgroundColor: theme.bg,
+          borderBottomColor: theme.border,
+        },
+      ]}
+    >
+      <TouchableOpacity
+        onPress={onCancel}
+        style={styles.cancelBtn}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <MaterialIcons name="close" size={24} color={theme.textHeading} />
+      </TouchableOpacity>
+
+      <Text style={[styles.title, { color: theme.textHeading }]}>
+        {selectedCount > 0 ? `${selectedCount} Selected` : "Select Notes"}
+      </Text>
+
+      <TouchableOpacity
+        onPress={onToggleSelectAll}
+        style={styles.selectAllBtn}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+      >
+        <Text style={[styles.selectAllText, { color: theme.accent }]}>
+          {allSelected ? "Clear" : "Select All"}
+        </Text>
+      </TouchableOpacity>
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   header: {
-    height: 104,
-    backgroundColor: Color.orangeDarkBg,
-    borderBottomWidth: 1,
-    borderBottomColor: Color.colorDimgray,
-  },
-  navigationBar: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    paddingHorizontal: Padding.p_base,
-    paddingTop: 56,
-    height: 104,
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    paddingBottom: 12,
+    borderBottomWidth: 1,
   },
-  headerButton: {
-    minWidth: 80,
-    paddingVertical: 8,
-  },
-  cancelText: {
-    color: Color.orangeDarkAccent,
-    fontSize: 17,
-    fontFamily: "Inter-SemiBold",
-    letterSpacing: -0.4,
-    lineHeight: 22,
-  },
-  selectAllText: {
-    color: Color.orangeDarkAccent,
-    fontSize: 17,
-    fontFamily: "Inter-SemiBold",
-    textAlign: "right",
-    letterSpacing: -0.4,
-    lineHeight: 22,
+  cancelBtn: {
+    width: 76,
+    height: 36,
+    justifyContent: "center",
   },
   title: {
-    color: Color.orangeDarkTextHeading,
-    fontSize: 17,
-    fontFamily: "Inter-SemiBold",
-    fontWeight: "600",
+    flex: 1,
     textAlign: "center",
-    letterSpacing: -0.4,
-    lineHeight: 22,
+    fontFamily: FontFamily.screenHeader,
+    fontSize: FontSize.header5_size + 1,
+  },
+  selectAllBtn: {
+    width: 76,
+    height: 36,
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+  selectAllText: {
+    fontFamily: FontFamily.screenHeader,
+    fontSize: 14,
   },
 });
-
-export default SelectHeader;

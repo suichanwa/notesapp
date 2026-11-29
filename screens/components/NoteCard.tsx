@@ -1,223 +1,478 @@
-import * as React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { useNavigation } from "@react-navigation/native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import Pushpin from "../../assets/push-pin.svg";
-import BookmarkOutline from "../../assets/bookmark.svg";
-import BookmarkFilled from "../../assets/bookmarked.svg";
-import ThreeDots from "../../assets/three-dots.svg";
-import { Color, Padding, FontFamily, FontSize, Gap } from "../styles/GlobalStyles";
+import React from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  TextStyle,
+} from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
+import { Note, ViewMode } from "../../types/app";
+import { Border, FontFamily, FontSize } from "../styles/GlobalStyles";
+import { useTheme } from "../../util/ThemeContext";
+import {
+  formatRelativeTime,
+  getChecklistStats,
+  parseContentLines,
+  resolveNoteCardBackground,
+} from "../../util/noteUtils";
 
-const NoteCard = ({ note, isGridView, selectable, isSelected, onSelect, onUpdate }) => {
-  const navigation = useNavigation();
-  const [isBookmarked, setIsBookmarked] = React.useState(note.isSaved);
+interface NoteCardProps {
+  note: Note;
+  viewMode: ViewMode;
+  isSelectMode?: boolean;
+  isSelected?: boolean;
+  onPress: () => void;
+  onLongPress?: () => void;
+  onToggleSave?: () => void;
+  onMorePress?: () => void;
+}
 
-  const handleBookmark = async () => {
-    try {
-      const savedNotes = await AsyncStorage.getItem("notes");
-      if (savedNotes) {
-        const allNotes = JSON.parse(savedNotes);
-        const updatedNotes = allNotes.map(n =>
-          n.id === note.id ? { ...n, isSaved: !n.isSaved } : n
-        );
-        await AsyncStorage.setItem("notes", JSON.stringify(updatedNotes));
-        setIsBookmarked(!isBookmarked);
-        onUpdate && onUpdate(updatedNotes);
-      }
-    } catch (error) {
-      console.error("Failed to toggle bookmark:", error);
-    }
-  };
+export const NoteCard: React.FC<NoteCardProps> = ({
+  note,
+  viewMode,
+  isSelectMode = false,
+  isSelected = false,
+  onPress,
+  onLongPress,
+  onToggleSave,
+  onMorePress,
+}) => {
+  const { theme, isDark } = useTheme();
 
-  const formatTime = (date) => {
-    const noteDate = new Date(date);
-    const now = new Date();
-    
-    const diffMinutes = Math.floor((now - noteDate) / (1000 * 60));
-    const diffHours = Math.floor(diffMinutes / 60);
-    const diffDays = Math.floor(diffHours / 24);
+  const cardBg = resolveNoteCardBackground(
+    note.format?.cardColor,
+    isDark,
+    theme.surface
+  );
+  const parsedLines = parseContentLines(note.content).slice(
+    0,
+    viewMode === "grid" ? 5 : 4
+  );
+  const checklistStats = getChecklistStats(note.content);
 
-    if (diffMinutes < 60) {
-      return `${diffMinutes} ${diffMinutes === 1 ? 'minute' : 'minutes'} ago`;
-    }
-    
-    if (diffHours < 24) {
-      return `${diffHours} ${diffHours === 1 ? 'hour' : 'hours'} ago`;
-    }
-
-    if (diffDays < 7) {
-      return `${diffDays} ${diffDays === 1 ? 'day' : 'days'} ago`;
-    }
-
-    return noteDate.toLocaleDateString();
-  };
-
-  const handlePress = () => {
-    if (selectable && onSelect) {
-      onSelect(note);
-    } else {
-      navigation.navigate("ViewNote", { note });
-    }
+  const baseTextStyle: TextStyle = {
+    color: note.format?.textColor || theme.textSecondary,
+    fontFamily:
+      note.format?.bold && note.format?.italic
+        ? FontFamily.bodyBoldItalic
+        : note.format?.bold
+        ? FontFamily.bodyBold
+        : note.format?.italic
+        ? FontFamily.bodyItalic
+        : FontFamily.body,
+    textAlign: note.format?.textAlign || "left",
+    textDecorationLine:
+      note.format?.underline && note.format?.strikethrough
+        ? "underline line-through"
+        : note.format?.underline
+        ? "underline"
+        : note.format?.strikethrough
+        ? "line-through"
+        : "none",
   };
 
   return (
-    <TouchableOpacity 
-      onPress={handlePress}
-      activeOpacity={0.8}
+    <TouchableOpacity
       style={[
-        styles.note,
-        isGridView ? styles.gridCard : styles.listCard,
-        isSelected && styles.selectedCard
+        styles.card,
+        viewMode === "grid" ? styles.gridCard : styles.listCard,
+        {
+          backgroundColor: cardBg,
+          borderColor: isSelected ? theme.accent : theme.border,
+          borderWidth: isSelected ? 1.5 : 1,
+        },
       ]}
+      onPress={onPress}
+      onLongPress={onLongPress}
+      delayLongPress={260}
+      activeOpacity={0.82}
     >
-      <View style={styles.cardMetadata}>
-        <View style={styles.frameFlexBox}>
-          <Text style={[styles.hoursAgo, styles.hoursAgoTypo]}>
-            {formatTime(note.createdAt)}
-          </Text>
-          {note.isPinned && (
-            <Pushpin width={16} height={16} style={styles.pinIcon} />
-          )}
-        </View>
-
-        <View style={styles.cardTitle}>
-          <Text style={styles.groceryList} numberOfLines={2}>
-            {note.title || "Untitled"}
-          </Text>
-        </View>
-
-        <Text style={styles.buyMilkEggs} numberOfLines={3}>
-          {note.content}
+      <View style={styles.topRow}>
+        <Text
+          style={[styles.title, { color: theme.textHeading }]}
+          numberOfLines={1}
+        >
+          {note.title}
         </Text>
 
-        <View style={styles.frame1}>
-          <View style={styles.frame2}>
-            <TouchableOpacity onPress={handleBookmark}>
-              {isBookmarked ? (
-                <BookmarkFilled width={24} height={24} style={styles.trailingicon2} />
-              ) : (
-                <BookmarkOutline width={24} height={24} style={styles.trailingicon2} />
-              )}
-            </TouchableOpacity>
-            <ThreeDots width={24} height={24} style={styles.trailingicon2} />
+        {isSelectMode ? (
+          <View
+            style={[
+              styles.selectCircle,
+              {
+                borderColor: isSelected ? theme.accent : theme.textSecondary,
+                backgroundColor: isSelected ? theme.accent : "transparent",
+              },
+            ]}
+          >
+            {isSelected && (
+              <MaterialIcons name="check" size={14} color={theme.onAccent} />
+            )}
           </View>
-        </View>
+        ) : (
+          <View style={styles.actionsRow}>
+            {note.isPinned && (
+              <MaterialIcons
+                name="push-pin"
+                size={15}
+                color={theme.accent}
+                style={styles.statusIcon}
+              />
+            )}
+            {note.isLocked && (
+              <MaterialIcons
+                name="lock"
+                size={14}
+                color={theme.textSecondary}
+                style={styles.statusIcon}
+              />
+            )}
+            {onToggleSave && (
+              <TouchableOpacity
+                onPress={(e) => {
+                  e.stopPropagation();
+                  onToggleSave();
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                accessibilityLabel={
+                  note.isSaved ? "Remove bookmark" : "Bookmark note"
+                }
+              >
+                <MaterialIcons
+                  name={note.isSaved ? "bookmark" : "bookmark-border"}
+                  size={18}
+                  color={note.isSaved ? theme.accent : theme.textSecondary}
+                />
+              </TouchableOpacity>
+            )}
+            {onMorePress && (
+              <TouchableOpacity
+                onPress={(e) => {
+                  e.stopPropagation();
+                  onMorePress();
+                }}
+                hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                accessibilityLabel="Note options"
+              >
+                <MaterialIcons
+                  name="more-vert"
+                  size={18}
+                  color={theme.textSecondary}
+                />
+              </TouchableOpacity>
+            )}
+          </View>
+        )}
       </View>
 
-      {selectable && (
-        <View style={styles.radioContainer}>
-          <View style={[styles.radioOuter, isSelected && styles.radioOuterSelected]}>
-            {isSelected && <View style={styles.radioInner} />}
-          </View>
+      {isSelectMode && (note.isPinned || note.isLocked || note.isSaved) && (
+        <View style={styles.badgeRow}>
+          {note.isPinned && (
+            <View
+              style={[styles.miniPill, { backgroundColor: theme.accentSoft }]}
+            >
+              <MaterialIcons name="push-pin" size={11} color={theme.accent} />
+              <Text style={[styles.miniPillText, { color: theme.accent }]}>
+                Pinned
+              </Text>
+            </View>
+          )}
+          {note.isSaved && (
+            <View
+              style={[styles.miniPill, { backgroundColor: theme.system }]}
+            >
+              <MaterialIcons
+                name="bookmark"
+                size={11}
+                color={theme.textSecondary}
+              />
+              <Text
+                style={[styles.miniPillText, { color: theme.textSecondary }]}
+              >
+                Saved
+              </Text>
+            </View>
+          )}
+          {note.isLocked && (
+            <View
+              style={[styles.miniPill, { backgroundColor: theme.system }]}
+            >
+              <MaterialIcons
+                name="lock"
+                size={11}
+                color={theme.textSecondary}
+              />
+              <Text
+                style={[styles.miniPillText, { color: theme.textSecondary }]}
+              >
+                Locked
+              </Text>
+            </View>
+          )}
         </View>
       )}
+
+      <View style={styles.bodyContainer}>
+        {parsedLines.length === 0 ? (
+          <Text
+            style={[
+              styles.bodyText,
+              { color: theme.textSecondary, fontStyle: "italic" },
+            ]}
+            numberOfLines={2}
+          >
+            Empty note
+          </Text>
+        ) : (
+          parsedLines.map((line) => {
+            if (line.type === "checkbox") {
+              return (
+                <View key={line.index} style={styles.checkRow}>
+                  <MaterialIcons
+                    name={
+                      line.checked ? "check-box" : "check-box-outline-blank"
+                    }
+                    size={14}
+                    color={line.checked ? theme.accent : theme.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.bodyText,
+                      baseTextStyle,
+                      styles.checkText,
+                      line.checked && {
+                        color: theme.textSecondary,
+                        textDecorationLine: "line-through",
+                        opacity: 0.75,
+                      },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {line.text || " "}
+                  </Text>
+                </View>
+              );
+            }
+
+            if (line.type === "heading") {
+              return (
+                <Text
+                  key={line.index}
+                  style={[
+                    styles.bodyText,
+                    baseTextStyle,
+                    {
+                      color: note.format?.textColor || theme.textHeading,
+                      fontFamily: FontFamily.screenHeader,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {line.text}
+                </Text>
+              );
+            }
+
+            if (line.type === "quote") {
+              return (
+                <View
+                  key={line.index}
+                  style={[
+                    styles.quoteLine,
+                    { borderLeftColor: theme.accent },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.bodyText,
+                      baseTextStyle,
+                      { fontFamily: FontFamily.bodyItalic },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {line.text}
+                  </Text>
+                </View>
+              );
+            }
+
+            if (line.type === "bullet") {
+              return (
+                <Text
+                  key={line.index}
+                  style={[styles.bodyText, baseTextStyle]}
+                  numberOfLines={1}
+                >
+                  {`• ${line.text}`}
+                </Text>
+              );
+            }
+
+            if (!line.text.trim()) return null;
+
+            return (
+              <Text
+                key={line.index}
+                style={[styles.bodyText, baseTextStyle]}
+                numberOfLines={viewMode === "grid" ? 2 : 2}
+              >
+                {line.text}
+              </Text>
+            );
+          })
+        )}
+      </View>
+
+      <View style={styles.footerRow}>
+        <Text style={[styles.timestamp, { color: theme.textSecondary }]}>
+          {formatRelativeTime(note.updatedAt || note.createdAt)}
+        </Text>
+        {checklistStats.total > 0 && (
+          <View
+            style={[
+              styles.checkPill,
+              {
+                backgroundColor:
+                  checklistStats.completed === checklistStats.total
+                    ? theme.accentSoft
+                    : theme.system,
+              },
+            ]}
+          >
+            <MaterialIcons
+              name="check-circle-outline"
+              size={11}
+              color={
+                checklistStats.completed === checklistStats.total
+                  ? theme.accent
+                  : theme.textSecondary
+              }
+            />
+            <Text
+              style={[
+                styles.checkPillText,
+                {
+                  color:
+                    checklistStats.completed === checklistStats.total
+                      ? theme.accent
+                      : theme.textSecondary,
+                },
+              ]}
+            >
+              {checklistStats.completed}/{checklistStats.total}
+            </Text>
+          </View>
+        )}
+      </View>
     </TouchableOpacity>
   );
 };
 
 const styles = StyleSheet.create({
-  note: {
-    borderRadius: 10,
-    borderStyle: "solid",
-    borderColor: Color.colorDimgray,
-    borderWidth: 1,
+  card: {
+    borderRadius: Border.br_3xs + 2,
     padding: 12,
-    overflow: "hidden",
-    backgroundColor: Color.orangeDarkSurface,
+    marginBottom: 10,
+    justifyContent: "space-between",
   },
   gridCard: {
     flex: 1,
-    margin: 8,
-    minHeight: 180,
+    minHeight: 146,
+    maxWidth: "48.8%",
   },
   listCard: {
-    width: '100%',
-    marginVertical: 8,
+    width: "100%",
+    minHeight: 96,
   },
-  selectedCard: {
-    borderColor: Color.orangeDarkAccent,
-    borderWidth: 2,
-  },
-  cardMetadata: {
-    minHeight: 22,
-    gap: Gap.gap_md,
-    paddingVertical: 16,
-    backgroundColor: Color.orangeDarkSurface,
-  },
-  frameFlexBox: {
+  topRow: {
+    flexDirection: "row",
     alignItems: "center",
-    flexDirection: "row",
     justifyContent: "space-between",
+    gap: 6,
+    marginBottom: 6,
   },
-  hoursAgo: {
-    color: Color.orangeDarkTextSecondary,
-    lineHeight: 20,
-    letterSpacing: -0.1,
-    fontSize: FontSize.body_size,
-    textAlign: "left",
+  title: {
+    flex: 1,
     fontFamily: FontFamily.header5,
-    fontWeight: "600",
+    fontSize: FontSize.body_size + 1,
+    lineHeight: 21,
   },
-  groceryList: {
-    fontSize: FontSize.header5_size,
-    letterSpacing: -0.4,
-    color: Color.orangeDarkTextHeading,
-    fontFamily: FontFamily.header5,
-    fontWeight: "600",
-    textAlign: "left",
-  },
-  cardTitle: {
-    minWidth: 99,
-    alignSelf: "stretch",
-  },
-  buyMilkEggs: {
-    color: Color.orangeDarkTextSecondary,
-    lineHeight: 20,
-    letterSpacing: -0.1,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
-    textAlign: "left",
-    alignSelf: "stretch",
-  },
-  frame1: {
-    justifyContent: "flex-end",
-    paddingTop: 8,
+  actionsRow: {
     flexDirection: "row",
-    alignSelf: "stretch",
+    alignItems: "center",
+    gap: 4,
   },
-  frame2: {
+  statusIcon: {
+    marginRight: 1,
+  },
+  selectCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 1.5,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeRow: {
     flexDirection: "row",
-    gap: Gap.gap_md,
+    flexWrap: "wrap",
+    gap: 4,
+    marginBottom: 6,
   },
-  trailingicon2: {
-    color: Color.orangeDarkTextHeading,
+  miniPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
   },
-  pinIcon: {
-    color: Color.orangeDarkTextHeading,
+  miniPillText: {
+    fontFamily: FontFamily.captions,
+    fontSize: 10,
   },
-  radioContainer: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
+  bodyContainer: {
+    flex: 1,
+    gap: 3,
+    marginBottom: 10,
   },
-  radioOuter: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: Color.orangeDarkTextSecondary,
-    justifyContent: 'center',
-    alignItems: 'center',
+  bodyText: {
+    fontSize: FontSize.size_smi + 0.5,
+    lineHeight: 18,
   },
-  radioOuterSelected: {
-    borderColor: Color.orangeDarkAccent,
+  checkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
   },
-  radioInner: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: Color.orangeDarkAccent,
-  }
+  checkText: {
+    flex: 1,
+  },
+  quoteLine: {
+    borderLeftWidth: 2,
+    paddingLeft: 6,
+  },
+  footerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 2,
+  },
+  timestamp: {
+    fontFamily: FontFamily.captions,
+    fontSize: FontSize.captions_size,
+  },
+  checkPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  checkPillText: {
+    fontFamily: FontFamily.captions,
+    fontSize: 10,
+  },
 });
-
-export default NoteCard;

@@ -1,318 +1,289 @@
-import * as React from "react";
-import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import React, { useMemo, useState } from "react";
+import { View, Text, TouchableOpacity, StyleSheet, Alert } from "react-native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import NoteList from "./components/NoteList";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Color, Padding, FontFamily, FontSize } from "./styles/GlobalStyles";
-import Editcontained from "../assets/editcontained.svg";
-import Lock01 from "../assets/Lock.svg";
-import Checkcontained from "../assets/check-contained.svg";
-import Trailingicon2 from "../assets/trailingIcon2.svg";
-import Trailingicon21 from "../assets/trailingIcon2_.svg";
+import { MaterialIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Note, RootStackParamList } from "../types/app";
+import { useTheme } from "../util/ThemeContext";
+import { useNotes } from "../store";
+import { sortAndFilterNotes } from "../util/noteUtils";
+import { Header } from "./components/Header";
+import { Menu } from "./components/Menu";
+import { SearchSection } from "./components/SearchSection";
+import { NoteList } from "./components/NoteList";
+import { EmptyNotes } from "./components/EmptyNotes";
+import { TabBar, PrimaryTab } from "./components/TabBar";
+import { NoteActionSheet } from "./components/NoteActionSheet";
+import { Border, FontFamily, FontSize } from "./styles/GlobalStyles";
 
-const SavedScreen = () => {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const [notes, setNotes] = React.useState<Note[]>([]);
-  const [selectedNotes, setSelectedNotes] = React.useState<number[]>([]);
-  const [isGridView, setIsGridView] = React.useState(true);
-  const [selectionMode, setSelectionMode] = React.useState(false);
+type SavedScreenProps = {
+  navigation: NativeStackNavigationProp<RootStackParamList, "Saved">;
+};
 
-  React.useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      loadSavedNotes();
-    });
-    return unsubscribe;
-  }, [navigation]);
+export default function SavedScreen({ navigation }: SavedScreenProps) {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
+  const {
+    notes,
+    settings,
+    viewMode,
+    toggleViewMode,
+    toggleNoteField,
+    batchToggleNoteField,
+    deleteNotesByIds,
+  } = useNotes();
 
-  React.useEffect(() => {
-    loadSavedNotes();
-  }, []);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isSelectMode, setIsSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [actionNote, setActionNote] = useState<Note | null>(null);
 
-  const loadSavedNotes = async () => {
-    try {
-      const savedNotes = await AsyncStorage.getItem("notes");
-      if (savedNotes) {
-        const allNotes: Note[] = JSON.parse(savedNotes);
-        const bookmarkedNotes = allNotes.filter((note: Note) => note.isSaved);
-        setNotes(bookmarkedNotes);
-      }
-    } catch (error) {
-      console.error("Failed to load saved notes:", error);
+  const savedNotes = useMemo(
+    () =>
+      sortAndFilterNotes(notes, {
+        sortBy: settings.sortBy,
+        onlySaved: true,
+        searchQuery,
+      }),
+    [notes, settings.sortBy, searchQuery]
+  );
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleSelectTab = (tab: PrimaryTab) => {
+    if (tab !== "Saved") {
+      navigation.navigate(tab);
     }
   };
 
-  const handleSelectNote = (noteId: number) => {
-    setSelectedNotes(prev => {
-      if (prev.includes(noteId)) {
-        return prev.filter(id => id !== noteId);
-      } else {
-        return [...prev, noteId];
-      }
-    });
+  const handleUnsaveSelected = () => {
+    batchToggleNoteField(selectedIds, "isSaved", false);
+    setSelectedIds([]);
+    setIsSelectMode(false);
   };
 
-  const handleAction = async (action: "unsave" | "delete") => {
-    if (selectedNotes.length === 0) return;
-
-    const updatedNotes = [...notes];
-    
-    switch (action) {
-      case 'unsave':
-        try {
-          const savedNotes = await AsyncStorage.getItem("notes");
-          let allNotes: Note[] = savedNotes ? JSON.parse(savedNotes) : [];
-          
-          selectedNotes.forEach(index => {
-            const noteToUnsave = { ...updatedNotes[index], isSaved: false };
-            allNotes = allNotes.map((note: Note) => 
-              note.id === noteToUnsave.id ? noteToUnsave : note
-            );
-          });
-
-          const remainingSavedNotes = updatedNotes.filter((_, index) => 
-            !selectedNotes.includes(index)
-          );
-          
-          await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
-          
-          setNotes(remainingSavedNotes);
-          setSelectedNotes([]);
-          setSelectionMode(false);
-        } catch (error) {
-          console.error("Failed to unsave notes:", error);
-        }
-        break;
-
-      case 'delete':
-        try {
-          const savedNotes = await AsyncStorage.getItem("notes");
-          let allNotes: Note[] = savedNotes ? JSON.parse(savedNotes) : [];
-          
-          const noteIdsToDelete = selectedNotes.map(index => notes[index].id);
-          allNotes = allNotes.filter((note: Note) => !noteIdsToDelete.includes(note.id));
-          
-          await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
-          
-          const remainingNotes = updatedNotes.filter((_, index) => 
-            !selectedNotes.includes(index)
-          );
-          setNotes(remainingNotes);
-          setSelectedNotes([]);
-          setSelectionMode(false);
-        } catch (error) {
-          console.error("Failed to delete notes:", error);
-        }
-        break;
-    }
-  };
-
-  const toggleSelectionMode = () => {
-    setSelectionMode(!selectionMode);
-    if (selectionMode) {
-      setSelectedNotes([]);
-    }
+  const handleDeleteSelected = () => {
+    Alert.alert(
+      "Delete Notes",
+      `Permanently delete ${selectedIds.length} ${
+        selectedIds.length === 1 ? "note" : "notes"
+      }?`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: () => {
+            deleteNotesByIds(selectedIds);
+            setSelectedIds([]);
+            setIsSelectMode(false);
+          },
+        },
+      ]
+    );
   };
 
   return (
-    <View style={[styles.savedScreen, styles.barBg]}>
-      <View style={[styles.headerNavigationBarWithTit, styles.barBg]}>
-        <View style={styles.navigationBar}>
-          <TouchableOpacity
-            style={[styles.leadingIcon, styles.iconSpaceBlock]}
-            onPress={() => navigation.goBack()}
-          >
-            <Text style={[styles.notes, styles.notesTypo]}>Back</Text>
-          </TouchableOpacity>
-          <Text style={styles.title}>Saved Notes</Text>
-          <TouchableOpacity
-            style={[styles.trailingIcon, styles.iconSpaceBlock]}
-            onPress={toggleSelectionMode}
-          >
-            <Editcontained width={24} height={24} />
-          </TouchableOpacity>
-        </View>
-      </View>
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
+      <Header
+        title={isSelectMode ? `${selectedIds.length} Selected` : "Saved"}
+        onMenuPress={!isSelectMode ? () => setMenuVisible(true) : undefined}
+        onBackPress={
+          isSelectMode
+            ? () => {
+                setIsSelectMode(false);
+                setSelectedIds([]);
+              }
+            : undefined
+        }
+        onSearchPress={
+          !isSelectMode
+            ? () => {
+                setSearchVisible((prev) => {
+                  if (prev) setSearchQuery("");
+                  return !prev;
+                });
+              }
+            : undefined
+        }
+        rightAction={
+          savedNotes.length > 0 && isSelectMode ? (
+            <TouchableOpacity
+              style={styles.headerActionBtn}
+              onPress={() => {
+                if (selectedIds.length === savedNotes.length) {
+                  setSelectedIds([]);
+                } else {
+                  setSelectedIds(savedNotes.map((n) => n.id));
+                }
+              }}
+            >
+              <Text style={[styles.headerActionText, { color: theme.accent }]}>
+                {selectedIds.length === savedNotes.length ? "Clear" : "All"}
+              </Text>
+            </TouchableOpacity>
+          ) : undefined
+        }
+      />
 
-      <View style={styles.mainContent}>
-        <NoteList 
-          notes={notes}
-          isGridView={isGridView}
-          selectable={selectionMode}
-          selectedNotes={selectedNotes}
-          onSelectNote={handleSelectNote}
+      <SearchSection
+        visible={searchVisible && !isSelectMode}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onClose={() => {
+          setSearchQuery("");
+          setSearchVisible(false);
+        }}
+        placeholder="Search saved notes..."
+      />
+
+      <View style={styles.listWrap}>
+        <NoteList
+          notes={savedNotes}
+          viewMode={viewMode}
+          isSelectMode={isSelectMode}
+          selectedNoteIds={selectedIds}
+          onNotePress={(note) => {
+            if (isSelectMode) {
+              toggleSelect(note.id);
+            } else {
+              navigation.navigate("ViewNote", { noteId: note.id });
+            }
+          }}
+          onNoteLongPress={(note) => {
+            setIsSelectMode(true);
+            setSelectedIds([note.id]);
+          }}
+          onToggleSave={(note) => toggleNoteField(note.id, "isSaved")}
+          onMorePress={(note) => setActionNote(note)}
+          bottomPadding={100}
+          ListEmptyComponent={
+            <EmptyNotes
+              icon="bookmark-border"
+              title="No Saved Notes"
+              subtitle="Tap the bookmark icon on any note to keep it handy here."
+            />
+          }
         />
       </View>
 
-      <View style={styles.bottomTabBarWithLabels}>
-        <View style={styles.tabs}>
-          <TouchableOpacity 
-            style={styles.tab1}
-            onPress={() => navigation.navigate("HomeScreen")}
+      {isSelectMode ? (
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              backgroundColor: theme.surfaceElevated,
+              borderTopColor: theme.border,
+              paddingBottom: Math.max(insets.bottom, 12),
+            },
+          ]}
+        >
+          <TouchableOpacity
+            style={[
+              styles.bottomBtn,
+              { backgroundColor: theme.accentSoft },
+              selectedIds.length === 0 && styles.disabledBtn,
+            ]}
+            disabled={selectedIds.length === 0}
+            onPress={handleUnsaveSelected}
           >
-            <Trailingicon21 width={24} height={24} />
-            <Text style={[styles.tabText, styles.tabTextNormal]}>Notes</Text>
+            <MaterialIcons
+              name="bookmark-remove"
+              size={20}
+              color={theme.accent}
+            />
+            <Text style={[styles.bottomBtnText, { color: theme.accent }]}>
+              Remove Saved
+            </Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.tab1}>
-            <Checkcontained width={24} height={24} />
-            <Text style={[styles.tabText, styles.tabTextNormal]}>To-Dos</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.tab1}>
-            <Lock01 width={24} height={24} />
-            <Text style={[styles.tabText, styles.tabTextNormal]}>Locked</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.tab1}>
-            <Trailingicon2 width={24} height={24} />
-            <Text style={[styles.tabText, styles.tabTextActive]}>Saved</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
 
-      {selectionMode && notes.length > 0 && (
-        <View style={styles.actionBar}>
-          <View style={styles.actionTabs}>
-            <TouchableOpacity 
-              style={styles.actionTab}
-              onPress={() => handleAction('unsave')}
-            >
-              <Text style={styles.actionText}>Remove</Text>
-            </TouchableOpacity>
-            <TouchableOpacity 
-              style={[styles.actionTab, styles.deleteTab]}
-              onPress={() => handleAction('delete')}
-            >
-              <Text style={[styles.actionText, styles.deleteText]}>Delete</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={[
+              styles.bottomBtn,
+              { backgroundColor: theme.dangerSoft },
+              selectedIds.length === 0 && styles.disabledBtn,
+            ]}
+            disabled={selectedIds.length === 0}
+            onPress={handleDeleteSelected}
+          >
+            <MaterialIcons
+              name="delete-outline"
+              size={20}
+              color={theme.danger}
+            />
+            <Text style={[styles.bottomBtnText, { color: theme.danger }]}>
+              Delete
+            </Text>
+          </TouchableOpacity>
         </View>
+      ) : (
+        <TabBar activeTab="Saved" onSelectTab={handleSelectTab} />
       )}
+
+      <Menu
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        onEdit={() => setIsSelectMode(true)}
+        onToggleView={toggleViewMode}
+        onCalendarView={() => navigation.navigate("Calendar")}
+        onArchived={() => navigation.navigate("Archive")}
+        onSettings={() => navigation.navigate("Settings")}
+      />
+
+      <NoteActionSheet
+        note={actionNote}
+        onClose={() => setActionNote(null)}
+        onSelectMode={(id) => {
+          setIsSelectMode(true);
+          setSelectedIds([id]);
+        }}
+      />
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
-  savedScreen: {
+  container: {
     flex: 1,
-    backgroundColor: Color.orangeDarkBg,
   },
-  barBg: {
-    backgroundColor: Color.orangeDarkBg,
-    overflow: "hidden",
-  },
-  headerNavigationBarWithTit: {
-    height: 104,
-    zIndex: 2,
-  },
-  navigationBar: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    padding: Padding.p_base,
-    paddingTop: 56,
-  },
-  leadingIcon: {
+  listWrap: {
     flex: 1,
-    alignItems: "flex-start",
   },
-  trailingIcon: {
-    flex: 1,
-    alignItems: "flex-end",
+  headerActionBtn: {
+    paddingHorizontal: 8,
+    paddingVertical: 6,
   },
-  title: {
-    flex: 2,
-    textAlign: "center",
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.header5_size,
+  headerActionText: {
     fontFamily: FontFamily.screenHeader,
-    fontWeight: "600",
+    fontSize: 14,
   },
-  notes: {
-    color: Color.orangeDarkAccent,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
-  },
-  notesTypo: {
-    letterSpacing: -0.1,
-    lineHeight: 20,
-  },
-  mainContent: {
-    flex: 1,
-    padding: Padding.p_base,
-  },
-  bottomTabBarWithLabels: {
-    backgroundColor: Color.orangeDarkBg,
-    borderTopWidth: 1,
-    borderTopColor: Color.colorDimgray,
-    paddingBottom: 10,
-  },
-  tabs: {
+  bottomBar: {
     flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-around",
+    gap: 12,
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 12,
   },
-  tab1: {
-    height: 60,
+  bottomBtn: {
     flex: 1,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 8,
+    paddingVertical: 12,
+    borderRadius: Border.br_xs,
   },
-  tabText: {
-    fontSize: FontSize.captions_size,
-    fontFamily: FontFamily.captions,
-    fontWeight: "500",
-    textAlign: "center",
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-  },
-  tabTextNormal: {
-    color: Color.orangeDarkTextSecondary,
-  },
-  tabTextActive: {
-    color: Color.orangeDarkAccent,
-  },
-  icon: {
-    color: Color.orangeDarkTextSecondary,
-  },
-  iconActive: {
-    color: Color.orangeDarkAccent,
-  },
-  actionBar: {
-    position: 'absolute',
-    bottom: 70,
-    left: 0,
-    right: 0,
-    backgroundColor: Color.orangeDarkBg,
-    borderTopWidth: 1,
-    borderTopColor: Color.colorDimgray,
-    padding: Padding.p_base,
-  },
-  actionTabs: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    paddingBottom: 20,
-  },
-  actionTab: {
-    alignItems: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 10,
-  },
-  actionText: {
-    color: Color.orangeDarkTextHeading,
+  bottomBtnText: {
+    fontFamily: FontFamily.screenHeader,
     fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
   },
-  deleteTab: {
-    opacity: 0.8,
+  disabledBtn: {
+    opacity: 0.4,
   },
-  deleteText: {
-    color: "#FF453A",
-  },
-  iconSpaceBlock: {
-    paddingVertical: 8,
-  }
 });
-
-export default SavedScreen;

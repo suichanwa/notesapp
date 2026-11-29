@@ -1,23 +1,64 @@
+export type ThemeAccent = "orange" | "grey" | "blue" | "green" | "yellow";
+
+export type SortBy = "updatedAt" | "createdAt";
+
+export type ViewMode = "grid" | "list";
+
+export type NoteFilter = "all" | "pinned" | "saved" | "checklist";
+
+export type TextAlign = "left" | "center" | "right";
+
+export type NoteFontSize = "small" | "normal" | "large";
+
+export interface NoteFormat {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  textAlign?: TextAlign;
+  fontSize?: NoteFontSize;
+  textColor?: string | null;
+  cardColor?: string | null;
+}
+
 export interface Note {
   id: number;
   title: string;
   content: string;
   createdAt: string;
-  isPinned?: boolean;
-  isSaved?: boolean;
-  isLocked?: boolean;
-  isArchived?: boolean;
+  updatedAt: string;
+  isPinned: boolean;
+  isSaved: boolean;
+  isLocked: boolean;
+  isArchived: boolean;
+  format?: NoteFormat;
+}
+
+export interface TodoItem {
+  id: number;
+  text: string;
+  completed: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AppSettings {
+  defaultViewMode: ViewMode;
+  sortBy: SortBy;
+  hideCompletedTodos: boolean;
+  notificationsEnabled: boolean;
+  lockPin: string | null;
 }
 
 export type RootStackParamList = {
-  HomeScreen: undefined;
-  SelectItems: { mode: "edit" } | undefined;
-  ArchiveScreen: undefined;
-  CalendarScreen: undefined;
-  SavedScreen: undefined;
-  SettingsScreen: undefined;
-  TodosScreen: undefined;
-  LockedScreen: undefined;
-  CreateNote: undefined;
-  ViewNote: { note: Note };
+  Home: undefined;
+  CreateNote: { initialDate?: string; locked?: boolean } | undefined;
+  ViewNote: { noteId: number };
+  SelectItems: { initialNoteId?: number } | undefined;
+  Calendar: undefined;
+  Archive: undefined;
+  Saved: undefined;
+  Todos: undefined;
+  Locked: undefined;
+  Settings: undefined;
 };

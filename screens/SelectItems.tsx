@@ -1,141 +1,256 @@
-import * as React from "react";
-import { View, StyleSheet, Alert } from "react-native";
-import { useNavigation } from "@react-navigation/native";
-import { Color } from "./styles/GlobalStyles";
-import NoteList from "./components/NoteList"; // [screens/components/NoteList.tsx](screens/components/NoteList.tsx)
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import SelectHeader from "./components/select/SelectHeader"; // [screens/components/select/SelectHeader.tsx](screens/components/select/SelectHeader.tsx)
-import SelectActionBar from "./components/select/SelectActionBar"; // [screens/components/select/SelectActionBar.tsx](screens/components/select/SelectActionBar.tsx)
+import React, { useMemo, useState } from "react";
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  Modal,
+  Pressable,
+} from "react-native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { RouteProp } from "@react-navigation/native";
+import { MaterialIcons } from "@expo/vector-icons";
+import { RootStackParamList } from "../types/app";
+import { useTheme } from "../util/ThemeContext";
+import { useNotes } from "../store";
+import { sortAndFilterNotes } from "../util/noteUtils";
+import { SelectHeader } from "./components/select/SelectHeader";
+import { SelectActionBar } from "./components/select/SelectActionBar";
+import { NoteList } from "./components/NoteList";
+import { EmptyNotes } from "./components/EmptyNotes";
+import { Border, FontFamily, FontSize } from "./styles/GlobalStyles";
 
-const SelectItems = () => {
-  const navigation = useNavigation();
-  const [notes, setNotes] = React.useState([]);
-  const [selectedNotes, setSelectedNotes] = React.useState([]);
-  const [isGridView, setIsGridView] = React.useState(true);
+type SelectItemsProps = {
+  navigation: NativeStackNavigationProp<RootStackParamList, "SelectItems">;
+  route: RouteProp<RootStackParamList, "SelectItems">;
+};
 
-  React.useEffect(() => {
-    loadNotes();
-  }, []);
+export default function SelectItems({ navigation, route }: SelectItemsProps) {
+  const { theme } = useTheme();
+  const {
+    notes,
+    settings,
+    viewMode,
+    batchToggleNoteField,
+    deleteNotesByIds,
+  } = useNotes();
 
-  const loadNotes = async () => {
-    try {
-      const savedNotes = await AsyncStorage.getItem("notes");
-      if (savedNotes) {
-        const allNotes = JSON.parse(savedNotes);
-        const nonArchivedNotes = allNotes.filter(note => !note.isArchived);
-        setNotes(nonArchivedNotes);
-      }
-    } catch (error) {
-      console.error("Failed to load notes:", error);
-    }
+  const initialId = route.params?.initialNoteId;
+  const [selectedIds, setSelectedIds] = useState<number[]>(
+    initialId !== undefined ? [initialId] : []
+  );
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
+
+  const visibleNotes = useMemo(
+    () =>
+      sortAndFilterNotes(notes, {
+        sortBy: settings.sortBy,
+      }),
+    [notes, settings.sortBy]
+  );
+
+  const selectedNotes = useMemo(
+    () => visibleNotes.filter((n) => selectedIds.includes(n.id)),
+    [visibleNotes, selectedIds]
+  );
+
+  const allPinned =
+    selectedNotes.length > 0 && selectedNotes.every((n) => n.isPinned);
+  const allLocked =
+    selectedNotes.length > 0 && selectedNotes.every((n) => n.isLocked);
+  const allSaved =
+    selectedNotes.length > 0 && selectedNotes.every((n) => n.isSaved);
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
-  const handleSelectNote = (noteId) => {
-    setSelectedNotes(prev => {
-      if (prev.includes(noteId)) {
-        return prev.filter(id => id !== noteId);
-      } else {
-        return [...prev, noteId];
-      }
-    });
-  };
-
-  const handleSelectAll = () => {
-    if (selectedNotes.length === notes.length) {
-      setSelectedNotes([]);
+  const handleToggleSelectAll = () => {
+    if (selectedIds.length === visibleNotes.length) {
+      setSelectedIds([]);
     } else {
-      setSelectedNotes(notes.map((_, index) => index));
+      setSelectedIds(visibleNotes.map((n) => n.id));
     }
   };
 
-  const handleAction = async (action) => {
-    if (selectedNotes.length === 0) return;
-
-    let updatedNotes = [...notes];
-    let allNotes;
-
-    try {
-      const savedNotes = await AsyncStorage.getItem("notes");
-      allNotes = savedNotes ? JSON.parse(savedNotes) : [];
-
-      switch (action) {
-        case "pin":
-        case "lock":
-        case "save":
-        case "archive":
-          const actionMap = {
-            pin: "isPinned",
-            lock: "isLocked",
-            save: "isSaved",
-            archive: "isArchived",
-          };
-
-          selectedNotes.forEach((index) => {
-            const noteToUpdate = { ...updatedNotes[index], [actionMap[action]]: true };
-            allNotes = allNotes.map((note) =>
-              note.id === noteToUpdate.id ? noteToUpdate : note
-            );
-          });
-
-          if (action === "archive") {
-            updatedNotes = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
-            Alert.alert(
-              "Archived",
-              `${selectedNotes.length} notes successfully archived`
-            );
-          }
-          break;
-
-        case "delete":
-          const noteIdsToDelete = selectedNotes.map((index) => notes[index].id);
-          allNotes = allNotes.filter((note) => !noteIdsToDelete.includes(note.id));
-          updatedNotes = updatedNotes.filter((_, index) => !selectedNotes.includes(index));
-          // If you want to navigate away on delete, uncomment:
-          // navigation.goBack();
-          break;
-      }
-
-      await AsyncStorage.setItem("notes", JSON.stringify(allNotes));
-      setNotes(updatedNotes);
-      setSelectedNotes([]);
-    } catch (error) {
-      console.error("Failed to perform action:", error);
-    }
+  const handleConfirmDelete = () => {
+    deleteNotesByIds(selectedIds);
+    setSelectedIds([]);
+    setDeleteModalVisible(false);
+    navigation.goBack();
   };
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <SelectHeader
+        selectedCount={selectedIds.length}
+        totalCount={visibleNotes.length}
         onCancel={() => navigation.goBack()}
-        onSelectAll={handleSelectAll}
-        selectedCount={selectedNotes.length}
-        totalCount={notes.length}
+        onToggleSelectAll={handleToggleSelectAll}
       />
 
-      <View style={styles.mainContent}>
+      <View style={styles.listWrap}>
         <NoteList
-          notes={notes}
-          isGridView={isGridView}
-          selectable={true}
-          selectedNotes={selectedNotes}
-          onSelectNote={handleSelectNote}
+          notes={visibleNotes}
+          viewMode={viewMode}
+          isSelectMode
+          selectedNoteIds={selectedIds}
+          onNotePress={(note) => toggleSelect(note.id)}
+          bottomPadding={36}
+          ListEmptyComponent={
+            <EmptyNotes
+              title="No Notes to Select"
+              subtitle="Create some notes first to organize them in bulk."
+            />
+          }
         />
       </View>
 
-      <SelectActionBar onAction={handleAction} />
+      <SelectActionBar
+        disabled={selectedIds.length === 0}
+        allPinned={allPinned}
+        allLocked={allLocked}
+        allSaved={allSaved}
+        onPin={() => batchToggleNoteField(selectedIds, "isPinned")}
+        onLock={() => {
+          batchToggleNoteField(selectedIds, "isLocked");
+          setSelectedIds([]);
+        }}
+        onSave={() => batchToggleNoteField(selectedIds, "isSaved")}
+        onArchive={() => {
+          batchToggleNoteField(selectedIds, "isArchived", true);
+          setSelectedIds([]);
+        }}
+        onDelete={() => setDeleteModalVisible(true)}
+      />
+
+      <Modal
+        visible={deleteModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDeleteModalVisible(false)}
+      >
+        <Pressable
+          style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}
+          onPress={() => setDeleteModalVisible(false)}
+        >
+          <Pressable
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: theme.surfaceElevated,
+                borderColor: theme.border,
+              },
+            ]}
+            onPress={(e) => e.stopPropagation()}
+          >
+            <View
+              style={[
+                styles.modalIconCircle,
+                { backgroundColor: theme.dangerSoft },
+              ]}
+            >
+              <MaterialIcons
+                name="delete-outline"
+                size={28}
+                color={theme.danger}
+              />
+            </View>
+            <Text style={[styles.modalTitle, { color: theme.textHeading }]}>
+              Delete {selectedIds.length}{" "}
+              {selectedIds.length === 1 ? "Note" : "Notes"}?
+            </Text>
+            <Text
+              style={[styles.modalMessage, { color: theme.textSecondary }]}
+            >
+              This permanently removes the selected{" "}
+              {selectedIds.length === 1 ? "note" : "notes"}. You cannot undo
+              this action.
+            </Text>
+            <View style={styles.modalActions}>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: theme.system }]}
+                onPress={() => setDeleteModalVisible(false)}
+              >
+                <Text
+                  style={[styles.modalBtnText, { color: theme.textHeading }]}
+                >
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.modalBtn, { backgroundColor: theme.danger }]}
+                onPress={handleConfirmDelete}
+              >
+                <Text style={[styles.modalBtnText, { color: "#FFFFFF" }]}>
+                  Delete
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Color.orangeDarkBg,
   },
-  mainContent: {
+  listWrap: {
     flex: 1,
-    paddingBottom: 90, // Keep padding for action bar
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 28,
+  },
+  modalCard: {
+    width: "100%",
+    maxWidth: 400,
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 22,
+    alignItems: "center",
+  },
+  modalIconCircle: {
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 14,
+  },
+  modalTitle: {
+    fontFamily: FontFamily.screenHeader,
+    fontSize: FontSize.header5_size + 1,
+    marginBottom: 8,
+    textAlign: "center",
+  },
+  modalMessage: {
+    fontFamily: FontFamily.body,
+    fontSize: FontSize.body_size - 1,
+    textAlign: "center",
+    lineHeight: 21,
+    marginBottom: 20,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    width: "100%",
+  },
+  modalBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: Border.br_xs,
+    alignItems: "center",
+  },
+  modalBtnText: {
+    fontFamily: FontFamily.screenHeader,
+    fontSize: FontSize.body_size,
   },
 });
-
-export default SelectItems;

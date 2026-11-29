@@ -1,197 +1,129 @@
-import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal } from 'react-native';
-import { Color, Padding } from '../../styles/GlobalStyles';
-import Pushpin from "../../../assets/push-pin.svg";
-import Lock01 from "../../../assets/Lock.svg";
-import Trailingicon2 from "../../../assets/trailingIcon2.svg";
-import Box from "../../../assets/box.svg";
-import Trash02 from "../../../assets/trash-02.svg";
+import React from "react";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { FontFamily, FontSize } from "../../styles/GlobalStyles";
+import { useTheme } from "../../../util/ThemeContext";
 
 interface SelectActionBarProps {
-  onAction: (action: string) => void;
+  disabled: boolean;
+  allPinned: boolean;
+  allLocked: boolean;
+  allSaved: boolean;
+  onPin: () => void;
+  onLock: () => void;
+  onSave: () => void;
+  onArchive: () => void;
+  onDelete: () => void;
 }
 
-const SelectActionBar = ({ onAction }: SelectActionBarProps) => {
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
+export const SelectActionBar: React.FC<SelectActionBarProps> = ({
+  disabled,
+  allPinned,
+  allLocked,
+  allSaved,
+  onPin,
+  onLock,
+  onSave,
+  onArchive,
+  onDelete,
+}) => {
+  const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
 
-  const handleDeletePress = () => {
-    setShowDeleteModal(true);
-  };
-
-  const handleCancelDelete = () => {
-    setShowDeleteModal(false);
-  };
-
-  const handleConfirmDelete = () => {
-    setShowDeleteModal(false);
-    onAction('delete');
-  };
+  const items: {
+    label: string;
+    icon: keyof typeof MaterialIcons.glyphMap;
+    onPress: () => void;
+    active?: boolean;
+    danger?: boolean;
+  }[] = [
+    {
+      label: allPinned ? "Unpin" : "Pin",
+      icon: "push-pin",
+      active: allPinned,
+      onPress: onPin,
+    },
+    {
+      label: allLocked ? "Unlock" : "Lock",
+      icon: allLocked ? "lock-open" : "lock-outline",
+      active: allLocked,
+      onPress: onLock,
+    },
+    {
+      label: allSaved ? "Unsave" : "Save",
+      icon: allSaved ? "bookmark" : "bookmark-border",
+      active: allSaved,
+      onPress: onSave,
+    },
+    {
+      label: "Archive",
+      icon: "inventory-2",
+      onPress: onArchive,
+    },
+    {
+      label: "Delete",
+      icon: "delete-outline",
+      danger: true,
+      onPress: onDelete,
+    },
+  ];
 
   return (
-    <View style={styles.bottomBar}>
-      {/* Custom Delete Confirmation Modal */}
-      <Modal
-        visible={showDeleteModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={handleCancelDelete}
-      >
-        <View style={styles.modalBackground}>
-          <View style={styles.modalContainer}>
-            <Text style={styles.modalTitle}>Delete Notes</Text>
-            <Text style={styles.modalMessage}>
-              Are you sure you want to delete the selected notes?
-            </Text>
-            <View style={styles.modalActions}>
-              <TouchableOpacity style={[styles.button, styles.cancelBtn]} onPress={handleCancelDelete}>
-                <Text style={styles.cancelText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.button, styles.deleteBtn]} onPress={handleConfirmDelete}>
-                <Text style={styles.deleteText}>Delete</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+    <View
+      style={[
+        styles.bar,
+        {
+          backgroundColor: theme.surfaceElevated,
+          borderTopColor: theme.border,
+          paddingBottom: Math.max(insets.bottom, 10),
+        },
+      ]}
+    >
+      {items.map((item) => {
+        const tint = disabled
+          ? theme.textSecondary
+          : item.danger
+          ? theme.danger
+          : item.active
+          ? theme.accent
+          : theme.textHeading;
 
-      {/* Action Buttons */}
-      <View style={styles.actionButtons}>
-        <TouchableOpacity 
-          style={styles.actionButton}
-          onPress={() => onAction('pin')}
-        >
-          <Pushpin width={24} height={24} style={styles.actionIcon} />
-          <Text style={styles.actionText}>Pin</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.actionButton}
-          onPress={() => onAction('lock')}
-        >
-          <Lock01 width={24} height={24} style={styles.actionIcon} />
-          <Text style={styles.actionText}>Lock</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.actionButton}
-          onPress={() => onAction('save')}
-        >
-          <Trailingicon2 width={24} height={24} style={styles.actionIcon} />
-          <Text style={styles.actionText}>Save</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={styles.actionButton}
-          onPress={() => onAction('archive')}
-        >
-          <Box width={24} height={24} style={styles.actionIcon} />
-          <Text style={styles.actionText}>Archive</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity 
-          style={[styles.actionButton, styles.deleteButton]}
-          onPress={handleDeletePress}
-        >
-          <Trash02 width={24} height={24} style={styles.deleteIcon} />
-          <Text style={styles.deleteText}>Delete</Text>
-        </TouchableOpacity>
-      </View>
+        return (
+          <TouchableOpacity
+            key={item.label}
+            style={[styles.actionBtn, disabled && styles.disabledBtn]}
+            disabled={disabled}
+            onPress={item.onPress}
+            activeOpacity={0.75}
+          >
+            <MaterialIcons name={item.icon} size={22} color={tint} />
+            <Text style={[styles.label, { color: tint }]}>{item.label}</Text>
+          </TouchableOpacity>
+        );
+      })}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  bottomBar: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: Color.orangeDarkBg,
+  bar: {
+    flexDirection: "row",
     borderTopWidth: 1,
-    borderTopColor: Color.colorDimgray,
-    paddingVertical: 16,
-    paddingHorizontal: Padding.p_base,
-    zIndex: 999,
+    paddingTop: 10,
+    paddingHorizontal: 8,
   },
-  actionButtons: {
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    alignItems: 'center',
-  },
-  actionButton: {
-    alignItems: 'center',
-    minWidth: 56,
-  },
-  actionIcon: {
-    color: Color.orangeDarkTextHeading,
-    marginBottom: 4,
-  },
-  actionText: {
-    color: Color.orangeDarkTextHeading,
-    fontSize: 11,
-    fontFamily: "Inter-SemiBold",
-    letterSpacing: -0.4,
-    lineHeight: 22,
-  },
-  deleteButton: {
-    opacity: 0.8,
-  },
-  deleteIcon: {
-    color: Color.orangeDarkTextHeading,
-    marginBottom: 4,
-  },
-  deleteText: {
-    color: "#FF453A",
-    fontSize: 11,
-    fontFamily: "Inter-SemiBold",
-    letterSpacing: -0.4,
-    lineHeight: 22,
-  },
-  /* Modal Styles */
-  modalBackground: {
+  actionBtn: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 4,
   },
-  modalContainer: {
-    backgroundColor: Color.orangeDarkBg,
-    width: '80%',
-    padding: 20,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Color.colorDimgray,
+  disabledBtn: {
+    opacity: 0.4,
   },
-  modalTitle: {
-    color: Color.orangeDarkTextHeading,
-    fontSize: 16,
-    fontWeight: '600',
-    marginBottom: 10,
-  },
-  modalMessage: {
-    color: Color.orangeDarkTextHeading,
-    fontSize: 14,
-    marginBottom: 20,
-  },
-  modalActions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-  },
-  button: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    marginLeft: 10,
-    borderRadius: 4,
-  },
-  cancelBtn: {
-    backgroundColor: Color.orangeDarkSurface,
-  },
-  deleteBtn: {
-    backgroundColor: '#FF453A',
-  },
-  cancelText: {
-    color: Color.orangeDarkTextHeading,
+  label: {
+    fontFamily: FontFamily.captions,
+    fontSize: FontSize.captions_size,
   },
 });
-
-export default SelectActionBar;

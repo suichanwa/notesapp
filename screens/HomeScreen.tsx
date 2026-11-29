@@ -1,268 +1,208 @@
-import * as React from "react";
-import { View, StyleSheet, Modal, Text, TouchableOpacity } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
-import AsyncStorage from "@react-native-async-storage/async-storage";
-import { useNavigation, useRoute } from "@react-navigation/native";
-import { Color, FontFamily, FontSize } from "./styles/GlobalStyles";
+import React, { useMemo, useState } from "react";
+import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { MaterialIcons } from "@expo/vector-icons";
+import { Note, NoteFilter, RootStackParamList } from "../types/app";
+import { useTheme } from "../util/ThemeContext";
+import { useNotes } from "../store";
+import { sortAndFilterNotes } from "../util/noteUtils";
+import { Header } from "./components/Header";
+import { Menu } from "./components/Menu";
+import { SearchSection } from "./components/SearchSection";
+import { MainContent } from "./components/MainContent";
+import { AddNoteButton } from "./components/AddNoteButton";
+import { TabBar, PrimaryTab } from "./components/TabBar";
+import { FilterSortModal } from "./components/FilterSortModal";
+import { NoteActionSheet } from "./components/NoteActionSheet";
+import { FontFamily, FontSize } from "./styles/GlobalStyles";
 
-// Components
-import Menu from "./components/Menu";
-import Header from "./components/Header";
-import SearchSection from "./components/SearchSection";
-import MainContent from "./components/MainContent";
-import TabBar from "./components/TabBar";
+type HomeScreenNavigationProp = NativeStackNavigationProp<RootStackParamList, "Home">;
 
-const HomeScreen = () => {
-  const [notes, setNotes] = React.useState([]);
-  const [menuVisible, setMenuVisible] = React.useState(false);
-  const [isGridView, setIsGridView] = React.useState(true);
-  const [currentView, setCurrentView] = React.useState('grid');
-  const [searchQuery, setSearchQuery] = React.useState('');
-  const [isSearchVisible, setIsSearchVisible] = React.useState(false);
-  const [filteredNotes, setFilteredNotes] = React.useState(notes);
-  const [filterModalVisible, setFilterModalVisible] = React.useState(false);
-  const [activeFilters, setActiveFilters] = React.useState({
-    pinned: false,
-    saved: false,
-    locked: false
-  });
-  
-  const navigation = useNavigation();
-  const route = useRoute();
+interface HomeScreenProps {
+  navigation: HomeScreenNavigationProp;
+}
 
-  React.useEffect(() => {
-    loadNotes();
-    loadViewPreference();
-  }, []);
+export default function HomeScreen({ navigation }: HomeScreenProps) {
+  const { theme } = useTheme();
+  const {
+    notes,
+    settings,
+    viewMode,
+    toggleViewMode,
+    toggleNoteField,
+    updateSettings,
+  } = useNotes();
 
-  React.useEffect(() => {
-    applyFilters();
-  }, [notes, activeFilters, searchQuery]);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterModalVisible, setFilterModalVisible] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<NoteFilter>("all");
+  const [actionNote, setActionNote] = useState<Note | null>(null);
 
-  useFocusEffect(
-    React.useCallback(() => {
-      loadNotes();
-    }, [])
+  const visibleNotes = useMemo(
+    () =>
+      sortAndFilterNotes(notes, {
+        sortBy: settings.sortBy,
+        filter: activeFilter,
+        searchQuery,
+      }),
+    [notes, settings.sortBy, activeFilter, searchQuery]
   );
 
-  const loadViewPreference = async () => {
-    try {
-      const savedView = await AsyncStorage.getItem('preferredView');
-      if (savedView) {
-        setCurrentView(savedView);
-        setIsGridView(savedView === 'grid');
-      }
-    } catch (error) {
-      console.error('Failed to load view preference:', error);
+  const hasActiveFilter =
+    activeFilter !== "all" || settings.sortBy !== "updatedAt";
+
+  const handleSelectTab = (tab: PrimaryTab) => {
+    if (tab !== "Home") {
+      navigation.navigate(tab);
     }
-  };
-
-  const loadNotes = async () => {
-    try {
-      const storedNotes = await AsyncStorage.getItem("notes");
-      if (storedNotes) {
-        const parsedNotes = JSON.parse(storedNotes);
-        const nonArchivedNotes = parsedNotes.filter((note) => !note.isArchived);
-        setNotes(nonArchivedNotes);
-      }
-    } catch (error) {
-      console.error("Failed to load notes:", error);
-    }
-  };
-
-  const applyFilters = () => {
-    let filtered = [...notes];
-    
-    // Apply active filters
-    if (activeFilters.pinned) {
-      filtered = filtered.filter(note => note.isPinned);
-    }
-    if (activeFilters.saved) {
-      filtered = filtered.filter(note => note.isSaved);
-    }
-    if (activeFilters.locked) {
-      filtered = filtered.filter(note => note.isLocked);
-    }
-    
-    // Apply search query
-    if (searchQuery) {
-      filtered = filtered.filter(note =>
-        note.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        note.content.toLowerCase().includes(searchQuery.toLowerCase())
-      );
-    }
-    
-    setFilteredNotes(filtered);
-  };
-
-  const handleFilterToggle = (filterType) => {
-    setActiveFilters(prev => ({
-      ...prev,
-      [filterType]: !prev[filterType]
-    }));
-  };
-
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
-  };
-
-  const handleCloseSearch = () => {
-    setIsSearchVisible(false);
-    setSearchQuery('');
-  };
-
-  const toggleMenu = () => {
-    setMenuVisible(!menuVisible);
-  };
-
-  const handleViewChange = async (newView) => {
-    setCurrentView(newView);
-    setIsGridView(newView === 'grid');
-    try {
-      await AsyncStorage.setItem('preferredView', newView);
-    } catch (error) {
-      console.error('Failed to save view preference:', error);
-    }
-  };
-
-  const handleUpdateNotes = (updatedNotes) => {
-    setNotes(updatedNotes.filter(note => !note.isArchived));
   };
 
   return (
-    <View style={styles.container}>
-      <Menu
-        menuVisible={menuVisible}
-        toggleMenu={toggleMenu}
-        currentView={currentView}
-        onViewChange={handleViewChange}
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
+      <Header
+        title="Notes"
+        onMenuPress={() => setMenuVisible(true)}
+        onSearchPress={() => {
+          setSearchVisible((prev) => {
+            if (prev) setSearchQuery("");
+            return !prev;
+          });
+        }}
+        onFilterPress={() => setFilterModalVisible(true)}
+        hasActiveFilter={hasActiveFilter}
       />
 
       <SearchSection
-        isVisible={isSearchVisible}
+        visible={searchVisible}
         searchQuery={searchQuery}
-        onSearchChange={handleSearch}
-        onClose={handleCloseSearch}
+        onSearchChange={setSearchQuery}
+        onClose={() => {
+          setSearchQuery("");
+          setSearchVisible(false);
+        }}
       />
 
-      <Header
-        onMenuPress={toggleMenu}
-        onSearchPress={() => setIsSearchVisible(!isSearchVisible)}
-        onFilterPress={() => setFilterModalVisible(true)}
-      />
-
-      <MainContent
-        notes={filteredNotes}
-        isGridView={isGridView}
-        onUpdateNotes={handleUpdateNotes}
-      />
-
-      <TabBar activeTab="notes" />
-
-      <Modal
-        visible={filterModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setFilterModalVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.filterModal}>
-            <Text style={styles.filterTitle}>Filter Notes</Text>
-            
-            <TouchableOpacity 
-              style={[styles.filterOption, activeFilters.pinned && styles.filterOptionActive]}
-              onPress={() => handleFilterToggle('pinned')}
+      {hasActiveFilter && (
+        <View style={styles.activeFilterBar}>
+          <View
+            style={[
+              styles.filterBadge,
+              {
+                backgroundColor: theme.accentSoft,
+                borderColor: theme.accent,
+              },
+            ]}
+          >
+            <Text style={[styles.filterBadgeText, { color: theme.accent }]}>
+              {activeFilter !== "all"
+                ? `Filter: ${activeFilter}`
+                : "Sort: Time created"}
+              {activeFilter !== "all" && settings.sortBy === "createdAt"
+                ? " · Created"
+                : ""}
+            </Text>
+            <TouchableOpacity
+              onPress={() => {
+                setActiveFilter("all");
+                updateSettings({ sortBy: "updatedAt" });
+              }}
+              hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
             >
-              <Text style={[styles.filterText, activeFilters.pinned && styles.filterTextActive]}>
-                Pinned Notes
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              style={[styles.filterOption, activeFilters.saved && styles.filterOptionActive]}
-              onPress={() => handleFilterToggle('saved')}
-            >
-              <Text style={[styles.filterText, activeFilters.saved && styles.filterTextActive]}>
-                Saved Notes
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              style={[styles.filterOption, activeFilters.locked && styles.filterOptionActive]}
-              onPress={() => handleFilterToggle('locked')}
-            >
-              <Text style={[styles.filterText, activeFilters.locked && styles.filterTextActive]}>
-                Locked Notes
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity 
-              style={styles.closeButton}
-              onPress={() => setFilterModalVisible(false)}
-            >
-              <Text style={styles.closeButtonText}>Close</Text>
+              <MaterialIcons name="close" size={14} color={theme.accent} />
             </TouchableOpacity>
           </View>
         </View>
-      </Modal>
+      )}
+
+      <MainContent
+        notes={visibleNotes}
+        viewMode={viewMode}
+        onNotePress={(note) =>
+          navigation.navigate("ViewNote", { noteId: note.id })
+        }
+        onNoteLongPress={(note) =>
+          navigation.navigate("SelectItems", { initialNoteId: note.id })
+        }
+        onToggleSave={(note) => toggleNoteField(note.id, "isSaved")}
+        onMorePress={(note) => setActionNote(note)}
+        emptyTitle={
+          searchQuery.trim()
+            ? "No Matching Notes"
+            : activeFilter !== "all"
+            ? `No ${activeFilter} notes`
+            : "No Notes Yet"
+        }
+        emptySubtitle={
+          searchQuery.trim()
+            ? `Nothing found for "${searchQuery.trim()}".`
+            : activeFilter !== "all"
+            ? "Try changing or clearing your active filter."
+            : "Tap the + button to start writing your first note."
+        }
+        onCreateFirstNote={
+          !searchQuery.trim() && activeFilter === "all"
+            ? () => navigation.navigate("CreateNote")
+            : undefined
+        }
+      />
+
+      <AddNoteButton onPress={() => navigation.navigate("CreateNote")} />
+
+      <TabBar activeTab="Home" onSelectTab={handleSelectTab} />
+
+      <Menu
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        onEdit={() => navigation.navigate("SelectItems")}
+        onToggleView={toggleViewMode}
+        onCalendarView={() => navigation.navigate("Calendar")}
+        onArchived={() => navigation.navigate("Archive")}
+        onSettings={() => navigation.navigate("Settings")}
+      />
+
+      <FilterSortModal
+        visible={filterModalVisible}
+        onClose={() => setFilterModalVisible(false)}
+        sortBy={settings.sortBy}
+        onChangeSort={(sortBy) => updateSettings({ sortBy })}
+        filter={activeFilter}
+        onChangeFilter={setActiveFilter}
+      />
+
+      <NoteActionSheet
+        note={actionNote}
+        onClose={() => setActionNote(null)}
+        onSelectMode={(noteId) =>
+          navigation.navigate("SelectItems", { initialNoteId: noteId })
+        }
+      />
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Color.orangeDarkBg,
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterModal: {
-    width: '80%',
-    backgroundColor: Color.orangeDarkSystem,
-    borderRadius: 12,
-    padding: 24,
-    borderWidth: 1,
-    borderColor: Color.colorDimgray,
-  },
-  filterTitle: {
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.header5_size,
-    fontFamily: FontFamily.screenHeader,
-    marginBottom: 16,
-  },
-  filterOption: {
-    paddingVertical: 12,
+  activeFilterBar: {
+    flexDirection: "row",
     paddingHorizontal: 16,
-    borderRadius: 8,
-    marginBottom: 8,
+    paddingBottom: 8,
+  },
+  filterBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 16,
     borderWidth: 1,
-    borderColor: Color.colorDimgray,
   },
-  filterOptionActive: {
-    backgroundColor: Color.orangeDarkAccent,
-  },
-  filterText: {
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
-  },
-  filterTextActive: {
-    color: Color.orangeDarkBg,
-  },
-  closeButton: {
-    marginTop: 8,
-    padding: 12,
-    alignItems: 'center',
-  },
-  closeButtonText: {
-    color: Color.orangeDarkAccent,
-    fontSize: FontSize.body_size,
-    fontFamily: FontFamily.body,
+  filterBadgeText: {
+    fontFamily: FontFamily.captions,
+    fontSize: FontSize.size_smi - 1,
+    textTransform: "capitalize",
   },
 });
-
-export default HomeScreen;

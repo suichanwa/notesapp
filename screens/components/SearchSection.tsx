@@ -1,42 +1,29 @@
-// screens/components/SearchSection.tsx
-import * as React from 'react';
-import { View, StyleSheet } from 'react-native';
-import SearchBar from './SearchBar';
+import React from "react";
+import { SearchBar } from "./SearchBar";
 
 interface SearchSectionProps {
-  isVisible: boolean;
+  visible: boolean;
   searchQuery: string;
-  onSearchChange: (query: string) => void;
+  onSearchChange: (text: string) => void;
   onClose: () => void;
+  placeholder?: string;
 }
 
-const SearchSection: React.FC<SearchSectionProps> = ({
-  isVisible,
+export const SearchSection: React.FC<SearchSectionProps> = ({
+  visible,
   searchQuery,
   onSearchChange,
-  onClose
+  onClose,
+  placeholder,
 }) => {
+  if (!visible) return null;
+
   return (
-    <View style={styles.container}>
-      <SearchBar
-        isVisible={isVisible}
-        searchQuery={searchQuery}
-        onSearchChange={onSearchChange}
-        onClose={onClose}
-      />
-    </View>
+    <SearchBar
+      searchQuery={searchQuery}
+      onSearchChange={onSearchChange}
+      onClose={onClose}
+      placeholder={placeholder}
+    />
   );
 };
-
-const styles = StyleSheet.create({
-  container: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    width: '100%',
-    zIndex: 1000,
-    backgroundColor: 'transparent',
-  }
-});
-
-export default SearchSection;

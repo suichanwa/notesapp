@@ -1,218 +1,188 @@
-import * as React from 'react';
-import { View, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Color, Padding, FontFamily, FontSize, Border } from './styles/GlobalStyles';
+import React, { useMemo, useState } from "react";
+import { View, StyleSheet } from "react-native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { Note, NoteFilter, RootStackParamList } from "../types/app";
+import { useTheme } from "../util/ThemeContext";
+import { useNotes } from "../store";
+import { sortAndFilterNotes } from "../util/noteUtils";
+import { CalendarHeader } from "./components/calendar/CalendarHeader";
+import { CalendarBody } from "./components/calendar/CalendarBody";
+import { toDateKey } from "./components/calendar/CalendarGrid";
+import { MonthYearSelector } from "./components/calendar/MonthYearSelector";
+import { SearchSection } from "./components/SearchSection";
+import { FilterSortModal } from "./components/FilterSortModal";
+import { Menu } from "./components/Menu";
+import { AddNoteButton } from "./components/AddNoteButton";
+import { TabBar, PrimaryTab } from "./components/TabBar";
+import { NoteActionSheet } from "./components/NoteActionSheet";
 
-// Components
-import Menu from './components/Menu';
-import TabBar from './components/TabBar';
-import DatePicker from './components/DatePicker';
-import CalendarHeader from './components/calendar/CalendarHeader';
-import CalendarBody from './components/calendar/CalendarBody';
-import SearchSection from './components/SearchSection';
+type CalendarScreenProps = {
+  navigation: NativeStackNavigationProp<RootStackParamList, "Calendar">;
+};
 
-const CalendarScreen = () => {
-  const navigation = useNavigation();
-  const [selectedDate, setSelectedDate] = React.useState(new Date());
-  const [notes, setNotes] = React.useState([]);
-  const [filteredNotes, setFilteredNotes] = React.useState([]);
-  const [datePickerVisible, setDatePickerVisible] = React.useState(false);
-  const [menuVisible, setMenuVisible] = React.useState(false);
-  const [searchQuery, setSearchQuery] = React.useState('');
-  const [isSearchVisible, setIsSearchVisible] = React.useState(false);
+export default function CalendarScreen({ navigation }: CalendarScreenProps) {
+  const { theme } = useTheme();
+  const { notes, settings, toggleNoteField, updateSettings } = useNotes();
 
-  React.useEffect(() => {
-    loadNotes();
-  }, []);
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [currentMonth, setCurrentMonth] = useState(
+    new Date(new Date().getFullYear(), new Date().getMonth(), 1)
+  );
+  const [monthPickerVisible, setMonthPickerVisible] = useState(false);
+  const [menuVisible, setMenuVisible] = useState(false);
+  const [searchVisible, setSearchVisible] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [filterVisible, setFilterVisible] = useState(false);
+  const [activeFilter, setActiveFilter] = useState<NoteFilter>("all");
+  const [actionNote, setActionNote] = useState<Note | null>(null);
 
-  React.useEffect(() => {
-    filterNotesByDateAndSearch();
-  }, [selectedDate, notes, searchQuery]);
+  const activeNotes = useMemo(
+    () =>
+      sortAndFilterNotes(notes, {
+        sortBy: settings.sortBy,
+        filter: activeFilter,
+        searchQuery,
+      }),
+    [notes, settings.sortBy, activeFilter, searchQuery]
+  );
 
-  const loadNotes = async () => {
-    try {
-      const savedNotes = await AsyncStorage.getItem('notes');
-      if (savedNotes) {
-        const allNotes = JSON.parse(savedNotes);
-        setNotes(allNotes.filter((note) => !note.isArchived));
+  const noteDateKeys = useMemo(() => {
+    const set = new Set<string>();
+    for (const note of activeNotes) {
+      const date = new Date(note.createdAt);
+      if (!Number.isNaN(date.getTime())) {
+        set.add(toDateKey(date));
       }
-    } catch (error) {
-      console.error('Failed to load notes:', error);
     }
-  };
+    return set;
+  }, [activeNotes]);
 
-  const filterNotesByDateAndSearch = () => {
-    const filtered = notes.filter((note) => {
-      const noteDate = new Date(note.createdAt);
-      const dateMatch =
-        noteDate.getDate() === selectedDate.getDate() &&
-        noteDate.getMonth() === selectedDate.getMonth() &&
-        noteDate.getFullYear() === selectedDate.getFullYear();
-
-      if (searchQuery) {
-        const query = searchQuery.toLowerCase();
-        const titleMatch = note.title.toLowerCase().includes(query);
-        const contentMatch = note.content.toLowerCase().includes(query);
-        return dateMatch && (titleMatch || contentMatch);
-      }
-
-      return dateMatch;
+  const notesForSelectedDate = useMemo(() => {
+    const selectedKey = toDateKey(selectedDate);
+    return activeNotes.filter((note) => {
+      const date = new Date(note.createdAt);
+      return !Number.isNaN(date.getTime()) && toDateKey(date) === selectedKey;
     });
-    setFilteredNotes(filtered);
+  }, [activeNotes, selectedDate]);
+
+  const handlePrevMonth = () => {
+    setCurrentMonth(
+      (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1)
+    );
   };
 
-  const toggleMenu = () => {
-    setMenuVisible(!menuVisible);
+  const handleNextMonth = () => {
+    setCurrentMonth(
+      (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1)
+    );
   };
 
-  const handleSearch = (query: string) => {
-    setSearchQuery(query);
+  const handleToday = () => {
+    const now = new Date();
+    setSelectedDate(now);
+    setCurrentMonth(new Date(now.getFullYear(), now.getMonth(), 1));
   };
 
-  const handleCloseSearch = () => {
-    setIsSearchVisible(false);
-    setSearchQuery('');
+  const handleSelectTab = (tab: PrimaryTab) => {
+    navigation.navigate(tab);
   };
 
   return (
-    <View style={styles.container}>
-      {/* Menu */}
-      <Menu
-        menuVisible={menuVisible}
-        toggleMenu={toggleMenu}
-        currentView="list"
-        onViewChange={() => {}}
-      />
-
-      {/* Search Bar */}
-      <SearchSection
-        isVisible={isSearchVisible}
-        searchQuery={searchQuery}
-        onSearchChange={handleSearch}
-        onClose={handleCloseSearch}
-      />
-
-      {/* Calendar Header */}
+    <View style={[styles.container, { backgroundColor: theme.bg }]}>
       <CalendarHeader
-        onMenuPress={toggleMenu}
-        onCalendarPress={() => setDatePickerVisible(true)}
-        title="Calendar"
-        onSearch={handleSearch}
-      />
-
-      {/* Calendar Body with Notes */}
-      <CalendarBody
-        selectedDate={selectedDate}
-        notes={notes}
-        filteredNotes={filteredNotes}
-        onSelectDate={setSelectedDate}
-      />
-
-      {/* Date Picker Modal */}
-      <DatePicker
-        visible={datePickerVisible}
-        onClose={() => setDatePickerVisible(false)}
-        onSelect={(date) => {
-          setSelectedDate(date);
-          setDatePickerVisible(false);
+        onMenuPress={() => setMenuVisible(true)}
+        onSearchPress={() => {
+          setSearchVisible((prev) => {
+            if (prev) setSearchQuery("");
+            return !prev;
+          });
         }}
-        selectedDate={selectedDate}
+        onFilterPress={() => setFilterVisible(true)}
+        hasActiveFilter={activeFilter !== "all"}
       />
 
-      {/* Bottom Tab Bar */}
-      <TabBar activeTab="calendar" />
+      <SearchSection
+        visible={searchVisible}
+        searchQuery={searchQuery}
+        onSearchChange={setSearchQuery}
+        onClose={() => {
+          setSearchQuery("");
+          setSearchVisible(false);
+        }}
+        placeholder="Search calendar notes..."
+      />
+
+      <View style={styles.body}>
+        <CalendarBody
+          selectedDate={selectedDate}
+          currentMonth={currentMonth}
+          noteDateKeys={noteDateKeys}
+          notesForDate={notesForSelectedDate}
+          onSelectDate={setSelectedDate}
+          onPrevMonth={handlePrevMonth}
+          onNextMonth={handleNextMonth}
+          onOpenMonthPicker={() => setMonthPickerVisible(true)}
+          onPressToday={handleToday}
+          onNotePress={(note) =>
+            navigation.navigate("ViewNote", { noteId: note.id })
+          }
+          onToggleSave={(note) => toggleNoteField(note.id, "isSaved")}
+          onMorePress={(note) => setActionNote(note)}
+        />
+      </View>
+
+      <AddNoteButton
+        onPress={() =>
+          navigation.navigate("CreateNote", {
+            initialDate: selectedDate.toISOString(),
+          })
+        }
+      />
+
+      <TabBar activeTab="Home" onSelectTab={handleSelectTab} />
+
+      <MonthYearSelector
+        visible={monthPickerVisible}
+        currentMonth={currentMonth}
+        onSelect={(month, year) => {
+          setCurrentMonth(new Date(year, month, 1));
+          setSelectedDate(new Date(year, month, 1));
+        }}
+        onClose={() => setMonthPickerVisible(false)}
+      />
+
+      <Menu
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        onEdit={() => navigation.navigate("SelectItems")}
+        onToggleView={() => navigation.navigate("Home")}
+        onCalendarView={() => setMenuVisible(false)}
+        onArchived={() => navigation.navigate("Archive")}
+        onSettings={() => navigation.navigate("Settings")}
+      />
+
+      <FilterSortModal
+        visible={filterVisible}
+        onClose={() => setFilterVisible(false)}
+        sortBy={settings.sortBy}
+        onChangeSort={(sortBy) => updateSettings({ sortBy })}
+        filter={activeFilter}
+        onChangeFilter={setActiveFilter}
+      />
+
+      <NoteActionSheet
+        note={actionNote}
+        onClose={() => setActionNote(null)}
+      />
     </View>
   );
-};
+}
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Color.orangeDarkBg,
-    minHeight: 852,
-    overflow: "hidden",
   },
-  barBg: {
-    backgroundColor: Color.orangeDarkBg,
-    overflow: "hidden",
-  },
-  iconSpaceBlock: {
-    paddingBottom: Padding.p_5xs,
-    paddingTop: Padding.p_5xs,
-    width: 80,
-    flexDirection: "row",
-  },
-  content: {
+  body: {
     flex: 1,
-    marginBottom: 60,
   },
-  calendarCard: {
-    margin: Padding.p_base,
-    padding: Padding.p_base,
-    backgroundColor: Color.orangeDarkSystem,
-    borderRadius: Border.br_xs,
-    borderWidth: 1,
-    borderColor: Color.colorDimgray,
-  },
-  notesList: {
-    flex: 1,
-    paddingHorizontal: Padding.p_base,
-  },
-  filterButton: {
-    marginLeft: 24,
-  },
-  calendarInnerLayout: {
-    paddingBottom: Padding.p_xs,
-    borderRadius: Border.br_xs,
-    paddingTop: Padding.p_9xs,
-    alignSelf: "stretch",
-  },
-  calendarGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-around',
-    paddingHorizontal: Padding.p_xs,
-  },
-  week: {
-    justifyContent: "center",
-    flexDirection: "row",
-    alignItems: "center",
-    alignSelf: "stretch",
-  },
-  dayCell: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    aspectRatio: 1,
-  },
-  dayText: {
-    letterSpacing: -0.1,
-    fontFamily: FontFamily.body,
-    lineHeight: 23,
-    fontSize: FontSize.header5_size,
-    textAlign: "right",
-    color: Color.orangeDarkTextHeading,
-  },
-  dayHeader: {
-    fontSize: FontSize.size_smi,
-    color: Color.orangeDarkSecondary,
-    fontFamily: FontFamily.action,
-    fontWeight: "500",
-    textAlign: "center",
-  },
-  selectedDay: {
-    backgroundColor: Color.orangeDarkAccent,
-    borderRadius: Border.br_3xs,
-  },
-  selectedDayText: {
-    color: Color.orangeDarkBg,
-  },
-  dayWithEvent: {
-    borderWidth: 1,
-    borderColor: Color.orangeDarkAccent,
-    borderRadius: Border.br_3xs,
-  }
 });
-
-export default CalendarScreen;

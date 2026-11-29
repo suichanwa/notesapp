@@ -1,135 +1,99 @@
-import * as React from 'react';
+import React from "react";
 import {
   View,
   TextInput,
   TouchableOpacity,
   StyleSheet,
-  Animated
-} from 'react-native';
-import { Color, FontFamily, FontSize, Border } from '../styles/GlobalStyles';
-import Lupa from "../../assets/lupa.svg";
+} from "react-native";
+import { MaterialIcons } from "@expo/vector-icons";
+import { FontFamily, FontSize, Border } from "../styles/GlobalStyles";
+import { useTheme } from "../../util/ThemeContext";
 
 interface SearchBarProps {
-  isVisible: boolean;
   searchQuery: string;
-  onSearchChange: (query: string) => void;
+  onSearchChange: (text: string) => void;
   onClose: () => void;
   placeholder?: string;
 }
 
-const SearchBar: React.FC<SearchBarProps> = ({
-  isVisible,
+export const SearchBar: React.FC<SearchBarProps> = ({
   searchQuery,
   onSearchChange,
   onClose,
-  placeholder = "Search notes..."
+  placeholder = "Search notes...",
 }) => {
-  const [animation] = React.useState(new Animated.Value(0));
-
-  React.useEffect(() => {
-    Animated.timing(animation, {
-      toValue: isVisible ? 1 : 0,
-      duration: 300,
-      useNativeDriver: false,
-    }).start();
-  }, [isVisible]);
-
-  const containerWidth = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: ['0%', '100%']
-  });
-
-  const opacity = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, 1]
-  });
+  const { theme } = useTheme();
 
   return (
-    <Animated.View style={[styles.container, { width: containerWidth, opacity }]}>
-      <View style={styles.searchContainer}>
-        <Lupa width={20} height={20} style={styles.searchIcon} />
+    <View style={[styles.wrapper, { backgroundColor: theme.bg }]}>
+      <View
+        style={[
+          styles.inputRow,
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+          },
+        ]}
+      >
+        <MaterialIcons name="search" size={20} color={theme.textSecondary} />
         <TextInput
-          style={styles.input}
+          style={[styles.input, { color: theme.textHeading }]}
           placeholder={placeholder}
-          placeholderTextColor={Color.orangeDarkTextSecondary}
+          placeholderTextColor={theme.textSecondary}
           value={searchQuery}
           onChangeText={onSearchChange}
-          autoFocus={isVisible}
-          selectionColor={Color.orangeDarkAccent}
+          autoFocus
+          returnKeyType="search"
         />
         {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => onSearchChange('')} style={styles.clearButton}>
-            <View style={styles.clearIcon}>
-              <View style={[styles.clearIconLine, styles.clearIconLine1]} />
-              <View style={[styles.clearIconLine, styles.clearIconLine2]} />
-            </View>
+          <TouchableOpacity
+            onPress={() => onSearchChange("")}
+            style={styles.clearBtn}
+            accessibilityLabel="Clear search"
+          >
+            <MaterialIcons
+              name="cancel"
+              size={18}
+              color={theme.textSecondary}
+            />
           </TouchableOpacity>
         )}
+        <TouchableOpacity
+          onPress={onClose}
+          style={styles.closeBtn}
+          accessibilityLabel="Close search"
+        >
+          <MaterialIcons name="close" size={20} color={theme.textHeading} />
+        </TouchableOpacity>
       </View>
-    </Animated.View>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: Color.orangeDarkBg,
-    zIndex: 1000,
+  wrapper: {
     paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderBottomLeftRadius: 12,
-    borderBottomRightRadius: 12,
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 2,
+    paddingBottom: 10,
   },
-  searchContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: Color.orangeDarkSystem,
-    borderRadius: Border.br_3xs,
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
     borderWidth: 1,
-    borderColor: Color.colorDimgray,
+    borderRadius: Border.br_xs,
     paddingHorizontal: 12,
-    height: 45,
-  },
-  searchIcon: {
-    color: Color.orangeDarkTextSecondary,
-    marginRight: 8,
+    height: 44,
+    gap: 8,
   },
   input: {
     flex: 1,
-    color: Color.orangeDarkTextHeading,
-    fontSize: FontSize.body_size,
     fontFamily: FontFamily.body,
+    fontSize: FontSize.body_size,
+    paddingVertical: 0,
   },
-  clearButton: {
-    padding: 8,
+  clearBtn: {
+    padding: 4,
   },
-  clearIcon: {
-    width: 16,
-    height: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  clearIconLine: {
-    position: 'absolute',
-    width: 16,
-    height: 2,
-    backgroundColor: Color.orangeDarkTextSecondary,
-    borderRadius: 1,
-  },
-  clearIconLine1: {
-    transform: [{ rotate: '45deg' }],
-  },
-  clearIconLine2: {
-    transform: [{ rotate: '-45deg' }],
+  closeBtn: {
+    padding: 4,
   },
 });
-
-export default SearchBar;
