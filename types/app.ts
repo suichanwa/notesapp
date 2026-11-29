@@ -10,6 +10,16 @@ export type TextAlign = "left" | "center" | "right";
 
 export type NoteFontSize = "small" | "normal" | "large";
 
+export interface TextStyleRange {
+  start: number;
+  end: number;
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  strikethrough?: boolean;
+  color?: string | null;
+}
+
 export interface NoteFormat {
   bold?: boolean;
   italic?: boolean;
@@ -19,6 +29,7 @@ export interface NoteFormat {
   fontSize?: NoteFontSize;
   textColor?: string | null;
   cardColor?: string | null;
+  blockSpans?: Record<number, TextStyleRange[]>;
 }
 
 export interface Note {

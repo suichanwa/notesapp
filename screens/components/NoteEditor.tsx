@@ -4,15 +4,17 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Pressable,
   StyleSheet,
   ScrollView,
   KeyboardAvoidingView,
   Platform,
   Alert,
   Modal,
-  Pressable,
   BackHandler,
   TextStyle,
+  NativeSyntheticEvent,
+  TextInputSelectionChangeEventData,
 } from "react-native";
 import { MaterialIcons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -21,6 +23,7 @@ import {
   NoteFontSize,
   NoteFormat,
   TextAlign,
+  TextStyleRange,
 } from "../../types/app";
 import {
   Border,
@@ -35,6 +38,15 @@ import {
   parseContentLines,
   resolveNoteCardBackground,
 } from "../../util/noteUtils";
+import {
+  InlineStyleAttrs,
+  adjustSpansForTextChange,
+  applyStyleToRange,
+  getColorInRange,
+  isStyleActiveInRange,
+  normalizeSpans,
+  segmentTextWithSpans,
+} from "../../util/richText";
 
 type BlockType = "text" | "checkbox" | "heading" | "bullet" | "quote";
 
@@ -43,12 +55,19 @@ interface EditorBlock {
   type: BlockType;
   text: string;
   checked?: boolean;
+  spans: TextStyleRange[];
 }
 
 interface EditorSnapshot {
   title: string;
   blocks: EditorBlock[];
   format: NoteFormat;
+}
+
+interface SelectionState {
+  blockId: string;
+  start: number;
+  end: number;
 }
 
 interface NoteEditorProps {
@@ -73,45 +92,150 @@ function makeBlockId(): string {
   return `blk_${Date.now()}_${blockCounter}`;
 }
 
-function contentToBlocks(content: string): EditorBlock[] {
+function contentToBlocks(
+  content: string,
+  blockSpans?: Record<number, TextStyleRange[]>
+): EditorBlock[] {
   if (!content) {
-    return [{ id: makeBlockId(), type: "text", text: "" }];
+    return [{ id: makeBlockId(), type: "text", text: "", spans: [] }];
   }
   const parsed = parseContentLines(content);
   if (parsed.length === 0) {
-    return [{ id: makeBlockId(), type: "text", text: "" }];
+    return [{ id: makeBlockId(), type: "text", text: "", spans: [] }];
   }
-  return parsed.map((line) => ({
-    id: makeBlockId(),
-    type: line.type,
-    text: line.text,
-    checked: line.checked,
-  }));
+
+  // Merge consecutive plain "text" lines into a single multiline text block
+  // so pressing Enter in normal body text never switches TextInputs or dismisses the keyboard.
+  const blocks: EditorBlock[] = [];
+  for (const line of parsed) {
+    const lineSpans = blockSpans?.[line.index] ?? [];
+    const prev = blocks[blocks.length - 1];
+    if (line.type === "text" && prev && prev.type === "text") {
+      const offset = prev.text.length + 1;
+      prev.text = `${prev.text}\n${line.text}`;
+      if (lineSpans.length > 0) {
+        prev.spans = normalizeSpans(
+          [
+            ...prev.spans,
+            ...lineSpans.map((sp) => ({
+              ...sp,
+              start: sp.start + offset,
+              end: sp.end + offset,
+            })),
+          ],
+          prev.text.length
+        );
+      }
+    } else {
+      blocks.push({
+        id: makeBlockId(),
+        type: line.type,
+        text: line.text,
+        checked: line.checked,
+        spans: normalizeSpans(lineSpans, line.text.length),
+      });
+    }
+  }
+  return blocks;
 }
 
-function blocksToContent(blocks: EditorBlock[]): string {
-  return blocks
-    .map((block) => {
+function serializeBlocks(blocks: EditorBlock[]): {
+  content: string;
+  blockSpans: Record<number, TextStyleRange[]>;
+} {
+  const lines: string[] = [];
+  const blockSpans: Record<number, TextStyleRange[]> = {};
+
+  for (const block of blocks) {
+    if (block.type === "text") {
+      const subLines = block.text.split("\n");
+      let charOffset = 0;
+      for (const sub of subLines) {
+        const lineIdx = lines.length;
+        lines.push(sub);
+        const subEnd = charOffset + sub.length;
+        const subSpans: TextStyleRange[] = [];
+        for (const sp of block.spans) {
+          const overlapStart = Math.max(sp.start, charOffset);
+          const overlapEnd = Math.min(sp.end, subEnd);
+          if (overlapEnd > overlapStart) {
+            subSpans.push({
+              ...sp,
+              start: overlapStart - charOffset,
+              end: overlapEnd - charOffset,
+            });
+          }
+        }
+        if (subSpans.length > 0) {
+          blockSpans[lineIdx] = normalizeSpans(subSpans, sub.length);
+        }
+        charOffset = subEnd + 1;
+      }
+    } else {
+      const lineIdx = lines.length;
       if (block.type === "checkbox") {
-        return `${block.checked ? "- [x] " : "- [ ] "}${block.text}`;
+        lines.push(`${block.checked ? "- [x] " : "- [ ] "}${block.text}`);
+      } else if (block.type === "heading") {
+        lines.push(`# ${block.text}`);
+      } else if (block.type === "bullet") {
+        lines.push(`• ${block.text}`);
+      } else if (block.type === "quote") {
+        lines.push(`> ${block.text}`);
       }
-      if (block.type === "heading") {
-        return `# ${block.text}`;
+      if (block.spans.length > 0) {
+        blockSpans[lineIdx] = normalizeSpans(block.spans, block.text.length);
       }
-      if (block.type === "bullet") {
-        return `• ${block.text}`;
-      }
-      if (block.type === "quote") {
-        return `> ${block.text}`;
-      }
-      return block.text;
-    })
-    .join("\n");
+    }
+  }
+
+  return { content: lines.join("\n"), blockSpans };
 }
 
 function cloneBlocks(blocks: EditorBlock[]): EditorBlock[] {
-  return blocks.map((b) => ({ ...b }));
+  return blocks.map((b) => ({
+    ...b,
+    spans: b.spans.map((sp) => ({ ...sp })),
+  }));
 }
+
+function buildFontFamily(bold?: boolean, italic?: boolean): string {
+  if (bold && italic) return FontFamily.bodyBoldItalic;
+  if (bold) return FontFamily.bodyBold;
+  if (italic) return FontFamily.bodyItalic;
+  return FontFamily.body;
+}
+
+function buildTextDecoration(
+  underline?: boolean,
+  strikethrough?: boolean
+): TextStyle["textDecorationLine"] {
+  if (underline && strikethrough) return "underline line-through";
+  if (underline) return "underline";
+  if (strikethrough) return "line-through";
+  return "none";
+}
+
+/**
+ * Toolbar button that never steals focus from the active Android TextInput,
+ * preventing keyboard dismissal and text-selection clearing on Android 14-16.
+ */
+const ToolbarButton: React.FC<{
+  onPress: () => void;
+  disabled?: boolean;
+  style?: object;
+  accessibilityLabel?: string;
+  children: React.ReactNode;
+}> = ({ onPress, disabled, style, accessibilityLabel, children }) => (
+  <Pressable
+    onPress={onPress}
+    disabled={disabled}
+    focusable={false}
+    accessibilityLabel={accessibilityLabel}
+    style={({ pressed }) => [style, pressed && !disabled && { opacity: 0.7 }]}
+  >
+    {children}
+  </Pressable>
+);
 
 export const NoteEditor: React.FC<NoteEditorProps> = ({
   initialNote,
@@ -124,9 +248,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const insets = useSafeAreaInsets();
 
   const initialBlocks = useMemo(
-    () => contentToBlocks(initialNote?.content ?? ""),
+    () =>
+      contentToBlocks(
+        initialNote?.content ?? "",
+        initialNote?.format?.blockSpans
+      ),
     [initialNote?.id]
   );
+
   const initialFormat: NoteFormat = useMemo(
     () => ({
       bold: false,
@@ -145,6 +274,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [title, setTitle] = useState(initialNote?.title ?? "");
   const [blocks, setBlocks] = useState<EditorBlock[]>(initialBlocks);
   const [format, setFormat] = useState<NoteFormat>(initialFormat);
+  const [typingStyle, setTypingStyle] = useState<InlineStyleAttrs>({
+    bold: Boolean(initialNote?.format?.bold),
+    italic: Boolean(initialNote?.format?.italic),
+    underline: Boolean(initialNote?.format?.underline),
+    strikethrough: Boolean(initialNote?.format?.strikethrough),
+    color: initialNote?.format?.textColor ?? null,
+  });
+
   const [isPinned, setIsPinned] = useState(initialNote?.isPinned ?? false);
   const [isSaved, setIsSaved] = useState(initialNote?.isSaved ?? false);
   const [isLocked, setIsLocked] = useState(
@@ -157,6 +294,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [activeBlockId, setActiveBlockId] = useState<string>(
     initialBlocks[0]?.id ?? ""
   );
+  const [activeSelection, setActiveSelection] = useState<SelectionState>({
+    blockId: initialBlocks[0]?.id ?? "",
+    start: 0,
+    end: 0,
+  });
   const [formatDrawerOpen, setFormatDrawerOpen] = useState(false);
   const [moreMenuVisible, setMoreMenuVisible] = useState(false);
 
@@ -165,12 +307,25 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [redoStack, setRedoStack] = useState<EditorSnapshot[]>([]);
   const lastHistoryPushRef = useRef<number>(0);
   const inputRefs = useRef<Record<string, TextInput | null>>({});
+  const selectionRef = useRef<SelectionState>({
+    blockId: initialBlocks[0]?.id ?? "",
+    start: 0,
+    end: 0,
+  });
+  const lastRangeSelectionRef = useRef<(SelectionState & { ts: number }) | null>(
+    null
+  );
+
+  const serialized = useMemo(() => serializeBlocks(blocks), [blocks]);
 
   const initialSerializedRef = useRef(
     JSON.stringify({
       title: initialNote?.title ?? "",
       content: initialNote?.content ?? "",
-      format: initialFormat,
+      blockSpans: initialNote?.format?.blockSpans ?? {},
+      textAlign: initialFormat.textAlign ?? "left",
+      fontSize: initialFormat.fontSize ?? "normal",
+      cardColor: initialFormat.cardColor ?? null,
       isPinned: initialNote?.isPinned ?? false,
       isSaved: initialNote?.isSaved ?? false,
       isLocked: initialNote?.isLocked ?? initialLocked,
@@ -178,13 +333,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     })
   );
 
-  const currentContent = useMemo(() => blocksToContent(blocks), [blocks]);
-
   const isDirty = useMemo(() => {
     const currentSerialized = JSON.stringify({
       title,
-      content: currentContent,
-      format,
+      content: serialized.content,
+      blockSpans: serialized.blockSpans,
+      textAlign: format.textAlign ?? "left",
+      fontSize: format.fontSize ?? "normal",
+      cardColor: format.cardColor ?? null,
       isPinned,
       isSaved,
       isLocked,
@@ -193,8 +349,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     return currentSerialized !== initialSerializedRef.current;
   }, [
     title,
-    currentContent,
-    format,
+    serialized,
+    format.textAlign,
+    format.fontSize,
+    format.cardColor,
     isPinned,
     isSaved,
     isLocked,
@@ -265,9 +423,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     }
 
     onSave({
-      title: deriveNoteTitle(title, currentContent),
-      content: currentContent,
-      format,
+      title: deriveNoteTitle(title, serialized.content),
+      content: serialized.content,
+      format: {
+        ...format,
+        blockSpans: serialized.blockSpans,
+      },
       isPinned,
       isSaved,
       isLocked,
@@ -276,7 +437,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [
     title,
     blocks,
-    currentContent,
+    serialized,
     format,
     isPinned,
     isSaved,
@@ -312,57 +473,63 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   }, [handleBackPress]);
 
   const activeBlock = useMemo(
-    () => blocks.find((b) => b.id === activeBlockId) ?? blocks[blocks.length - 1],
+    () =>
+      blocks.find((b) => b.id === activeBlockId) ?? blocks[blocks.length - 1],
     [blocks, activeBlockId]
   );
 
   const focusBlock = (id: string) => {
     setActiveBlockId(id);
-    setTimeout(() => {
-      inputRefs.current[id]?.focus();
-    }, 40);
+    const immediate = inputRefs.current[id];
+    if (immediate) {
+      immediate.focus();
+    } else {
+      requestAnimationFrame(() => {
+        inputRefs.current[id]?.focus();
+      });
+    }
   };
 
-  const handleChangeBlockText = (id: string, text: string) => {
-    pushHistory(false);
-    // If pasted multiline text inside a normal text block, split into clean blocks
-    if (text.includes("\n")) {
-      const target = blocks.find((b) => b.id === id);
-      if (target) {
-        const parts = text.split("\n");
-        const nextBlocks: EditorBlock[] = [];
-        for (const blk of blocks) {
-          if (blk.id !== id) {
-            nextBlocks.push(blk);
-            continue;
-          }
-          parts.forEach((part, idx) => {
-            if (idx === 0) {
-              nextBlocks.push({ ...blk, text: part });
-            } else {
-              const created: EditorBlock = {
-                id: makeBlockId(),
-                type:
-                  blk.type === "checkbox" || blk.type === "bullet"
-                    ? blk.type
-                    : "text",
-                text: part,
-                checked: blk.type === "checkbox" ? false : undefined,
-              };
-              nextBlocks.push(created);
-              if (idx === parts.length - 1) {
-                focusBlock(created.id);
-              }
-            }
-          });
-        }
-        setBlocks(nextBlocks);
-        return;
-      }
+  const handleSelectionChange = (
+    blockId: string,
+    e: NativeSyntheticEvent<TextInputSelectionChangeEventData>
+  ) => {
+    const { start, end } = e.nativeEvent.selection;
+    const nextSel: SelectionState = { blockId, start, end };
+    selectionRef.current = nextSel;
+    if (end > start) {
+      lastRangeSelectionRef.current = { ...nextSel, ts: Date.now() };
     }
+    setActiveSelection(nextSel);
+  };
 
+  const getEffectiveSelection = (): SelectionState => {
+    const cur = selectionRef.current;
+    if (cur.end > cur.start) return cur;
+    const recent = lastRangeSelectionRef.current;
+    if (recent && Date.now() - recent.ts < 400) {
+      return {
+        blockId: recent.blockId,
+        start: recent.start,
+        end: recent.end,
+      };
+    }
+    return cur;
+  };
+
+  const handleChangeBlockText = (id: string, nextText: string) => {
+    pushHistory(false);
     setBlocks((prev) =>
-      prev.map((blk) => (blk.id === id ? { ...blk, text } : blk))
+      prev.map((blk) => {
+        if (blk.id !== id) return blk;
+        const nextSpans = adjustSpansForTextChange(
+          blk.text,
+          nextText,
+          blk.spans,
+          typingStyle
+        );
+        return { ...blk, text: nextText, spans: nextSpans };
+      })
     );
   };
 
@@ -381,8 +548,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     if (idx === -1) return;
     const current = blocks[idx];
 
+    if (current.type === "text") return;
+
     // Pressing Enter on an empty special block reverts it to plain text
-    if (current.type !== "text" && current.text.trim() === "") {
+    if (current.text.trim() === "") {
       setBlocks((prev) =>
         prev.map((blk) =>
           blk.id === id
@@ -402,6 +571,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       type: nextType,
       text: "",
       checked: nextType === "checkbox" ? false : undefined,
+      spans: [],
     };
     const next = [...blocks];
     next.splice(idx + 1, 0, newBlock);
@@ -439,7 +609,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     const current = activeBlock;
     if (!current) return;
 
-    // Figma spec: clicking checkbox again on a checkbox row removes it
+    // Clicking active block type again reverts to plain text
     if (current.type === targetType) {
       setBlocks((prev) =>
         prev.map((blk) =>
@@ -451,8 +621,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       return;
     }
 
-    // If active line is empty or already a special block, convert in place;
-    // otherwise insert a new row below when adding a checkbox or bullet
+    // Adding a checkbox or bullet when current text block has text creates a new row below
     if (
       (targetType === "checkbox" || targetType === "bullet") &&
       current.text.trim().length > 0 &&
@@ -464,6 +633,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         type: targetType,
         text: "",
         checked: targetType === "checkbox" ? false : undefined,
+        spans: [],
       };
       const next = [...blocks];
       next.splice(idx + 1, 0, newBlock);
@@ -485,10 +655,148 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     );
   };
 
-  const updateFormat = (patch: Partial<NoteFormat>) => {
+  /**
+   * Toggle inline bold / italic / underline / strikethrough:
+   * - If user highlighted a word or range -> formats ONLY the selected range and preserves selection.
+   * - If no text is highlighted -> toggles active typing format for newly typed text.
+   */
+  const handleToggleInlineStyle = (
+    key: "bold" | "italic" | "underline" | "strikethrough"
+  ) => {
+    const sel = getEffectiveSelection();
+    const targetBlock = blocks.find((b) => b.id === sel.blockId) ?? activeBlock;
+
+    if (targetBlock && sel.blockId === targetBlock.id && sel.end > sel.start) {
+      pushHistory(true);
+      const currentlyActive = isStyleActiveInRange(
+        targetBlock.spans,
+        sel.start,
+        sel.end,
+        key
+      );
+      const nextValue = !currentlyActive;
+
+      setBlocks((prev) =>
+        prev.map((blk) => {
+          if (blk.id !== targetBlock.id) return blk;
+          return {
+            ...blk,
+            spans: applyStyleToRange(
+              blk.spans,
+              sel.start,
+              sel.end,
+              { [key]: nextValue },
+              blk.text.length
+            ),
+          };
+        })
+      );
+
+      // Keep the highlighted selection intact on Android/iOS without dismissing keyboard
+      const preserved = { start: sel.start, end: sel.end };
+      requestAnimationFrame(() => {
+        const ref = inputRefs.current[targetBlock.id];
+        if (ref && Platform.OS !== "web") {
+          ref.setNativeProps({ selection: preserved });
+        }
+      });
+      return;
+    }
+
+    // Caret only -> toggle typing style for next typed characters
+    setTypingStyle((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSelectTextColor = (colorValue: string | null) => {
+    const sel = getEffectiveSelection();
+    const targetBlock = blocks.find((b) => b.id === sel.blockId) ?? activeBlock;
+
+    if (targetBlock && sel.blockId === targetBlock.id && sel.end > sel.start) {
+      pushHistory(true);
+      setBlocks((prev) =>
+        prev.map((blk) => {
+          if (blk.id !== targetBlock.id) return blk;
+          return {
+            ...blk,
+            spans: applyStyleToRange(
+              blk.spans,
+              sel.start,
+              sel.end,
+              { color: colorValue },
+              blk.text.length
+            ),
+          };
+        })
+      );
+
+      const preserved = { start: sel.start, end: sel.end };
+      requestAnimationFrame(() => {
+        const ref = inputRefs.current[targetBlock.id];
+        if (ref && Platform.OS !== "web") {
+          ref.setNativeProps({ selection: preserved });
+        }
+      });
+      return;
+    }
+
+    setTypingStyle((prev) => ({ ...prev, color: colorValue }));
+    setFormat((prev) => ({ ...prev, textColor: colorValue }));
+  };
+
+  const updateNoteFormat = (patch: Partial<NoteFormat>) => {
     pushHistory(true);
     setFormat((prev) => ({ ...prev, ...patch }));
   };
+
+  // Compute toolbar active highlight state based on current selection or typingStyle
+  const hasActiveRangeSelection =
+    Boolean(activeBlock) &&
+    activeSelection.blockId === activeBlock?.id &&
+    activeSelection.end > activeSelection.start;
+
+  const isBoldActive = hasActiveRangeSelection
+    ? isStyleActiveInRange(
+        activeBlock!.spans,
+        activeSelection.start,
+        activeSelection.end,
+        "bold"
+      )
+    : Boolean(typingStyle.bold);
+
+  const isItalicActive = hasActiveRangeSelection
+    ? isStyleActiveInRange(
+        activeBlock!.spans,
+        activeSelection.start,
+        activeSelection.end,
+        "italic"
+      )
+    : Boolean(typingStyle.italic);
+
+  const isUnderlineActive = hasActiveRangeSelection
+    ? isStyleActiveInRange(
+        activeBlock!.spans,
+        activeSelection.start,
+        activeSelection.end,
+        "underline"
+      )
+    : Boolean(typingStyle.underline);
+
+  const isStrikeActive = hasActiveRangeSelection
+    ? isStyleActiveInRange(
+        activeBlock!.spans,
+        activeSelection.start,
+        activeSelection.end,
+        "strikethrough"
+      )
+    : Boolean(typingStyle.strikethrough);
+
+  const activeTextColor = hasActiveRangeSelection
+    ? getColorInRange(
+        activeBlock!.spans,
+        activeSelection.start,
+        activeSelection.end
+      )
+    : typingStyle.color ?? null;
 
   const bodyFontSize =
     format.fontSize === "small"
@@ -502,22 +810,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     fontSize: bodyFontSize,
     lineHeight: bodyFontSize + 8,
     textAlign: format.textAlign || "left",
-    fontFamily:
-      format.bold && format.italic
-        ? FontFamily.bodyBoldItalic
-        : format.bold
-        ? FontFamily.bodyBold
-        : format.italic
-        ? FontFamily.bodyItalic
-        : FontFamily.body,
-    textDecorationLine:
-      format.underline && format.strikethrough
-        ? "underline line-through"
-        : format.underline
-        ? "underline"
-        : format.strikethrough
-        ? "line-through"
-        : "none",
+    fontFamily: FontFamily.body,
   };
 
   const editorSurfaceBg = resolveNoteCardBackground(
@@ -536,10 +829,47 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     [blocks]
   );
 
+  const renderBlockChildren = (block: EditorBlock, isChecked: boolean) => {
+    const isHeading = block.type === "heading";
+    const isQuote = block.type === "quote";
+
+    if (!block.text) {
+      return <Text>{""}</Text>;
+    }
+
+    const segments = segmentTextWithSpans(block.text, block.spans);
+    return segments.map((seg, idx) => {
+      const segBold = Boolean(seg.attrs.bold || isHeading);
+      const segItalic = Boolean(seg.attrs.italic || isQuote);
+      const segUnderline = Boolean(seg.attrs.underline);
+      const segStrike = Boolean(seg.attrs.strikethrough || isChecked);
+      const segColor = isChecked
+        ? theme.textSecondary
+        : seg.attrs.color ||
+          (isQuote
+            ? theme.textSecondary
+            : format.textColor || theme.textHeading);
+
+      return (
+        <Text
+          key={idx}
+          style={{
+            fontFamily: buildFontFamily(segBold, segItalic),
+            textDecorationLine: buildTextDecoration(segUnderline, segStrike),
+            color: segColor,
+            fontSize: isHeading ? bodyFontSize + 4 : bodyFontSize,
+          }}
+        >
+          {seg.text}
+        </Text>
+      );
+    });
+  };
+
   return (
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: editorSurfaceBg }]}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={0}
     >
       {/* Top Bar */}
@@ -601,7 +931,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       <ScrollView
         style={styles.canvas}
         contentContainerStyle={styles.canvasContent}
-        keyboardShouldPersistTaps="handled"
+        keyboardShouldPersistTaps="always"
+        keyboardDismissMode="none"
         showsVerticalScrollIndicator={false}
       >
         <TextInput
@@ -621,7 +952,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           }}
           multiline
           returnKeyType="next"
-          blurOnSubmit
+          submitBehavior="submit"
           onSubmitEditing={() => {
             if (blocks[0]) focusBlock(blocks[0].id);
           }}
@@ -685,6 +1016,78 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         <View style={styles.blocksContainer}>
           {blocks.map((block, index) => {
             const isChecked = block.type === "checkbox" && Boolean(block.checked);
+            const isMultiline = block.type === "text";
+
+            const commonProps = {
+              ref: (el: TextInput | null) => {
+                inputRefs.current[block.id] = el;
+              },
+              style: [
+                styles.blockInput,
+                baseInputStyle,
+                isMultiline && styles.multilineBlockInput,
+                block.type === "heading" && {
+                  fontFamily: FontFamily.bodyBold,
+                  fontSize: bodyFontSize + 4,
+                  lineHeight: bodyFontSize + 12,
+                },
+                block.type === "quote" && {
+                  fontFamily: FontFamily.bodyItalic,
+                  color: theme.textSecondary,
+                },
+                Platform.OS === "web" && {
+                  fontFamily: buildFontFamily(
+                    Boolean(typingStyle.bold || block.type === "heading"),
+                    Boolean(typingStyle.italic || block.type === "quote")
+                  ),
+                  textDecorationLine: buildTextDecoration(
+                    Boolean(typingStyle.underline),
+                    Boolean(typingStyle.strikethrough || isChecked)
+                  ),
+                },
+                isChecked && {
+                  color: theme.textSecondary,
+                  textDecorationLine: "line-through" as const,
+                  opacity: 0.72,
+                },
+              ],
+              placeholder:
+                index === 0 && blocks.length === 1
+                  ? "Start typing your note..."
+                  : block.type === "checkbox"
+                  ? "To-do item"
+                  : block.type === "heading"
+                  ? "Section heading"
+                  : block.type === "quote"
+                  ? "Quote..."
+                  : block.type === "bullet"
+                  ? "List item"
+                  : "",
+              placeholderTextColor: theme.textSecondary,
+              onFocus: () => setActiveBlockId(block.id),
+              onSelectionChange: (
+                e: NativeSyntheticEvent<TextInputSelectionChangeEventData>
+              ) => handleSelectionChange(block.id, e),
+              onChangeText: (text: string) =>
+                handleChangeBlockText(block.id, text),
+              onSubmitEditing: isMultiline
+                ? undefined
+                : () => handleSubmitBlock(block.id),
+              onKeyPress: ({
+                nativeEvent,
+              }: {
+                nativeEvent: { key: string };
+              }) => handleBlockKeyPress(block.id, nativeEvent.key),
+              multiline: isMultiline,
+              submitBehavior: (isMultiline ? "newline" : "submit") as
+                | "newline"
+                | "submit",
+              autoFocus: !initialNote && index === 0,
+              returnKeyType: (isMultiline ? "default" : "next") as
+                | "default"
+                | "next",
+              selectionColor: theme.accent,
+            };
 
             return (
               <View
@@ -698,10 +1101,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 ]}
               >
                 {block.type === "checkbox" && (
-                  <TouchableOpacity
+                  <ToolbarButton
                     onPress={() => handleToggleBlockCheckbox(block.id)}
                     style={styles.checkboxBtn}
-                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityLabel="Toggle item completed"
                   >
                     <MaterialIcons
                       name={
@@ -710,7 +1113,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       size={22}
                       color={isChecked ? theme.accent : theme.textSecondary}
                     />
-                  </TouchableOpacity>
+                  </ToolbarButton>
                 )}
 
                 {block.type === "bullet" && (
@@ -724,61 +1127,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </Text>
                 )}
 
-                <TextInput
-                  ref={(el) => {
-                    inputRefs.current[block.id] = el;
-                  }}
-                  style={[
-                    styles.blockInput,
-                    baseInputStyle,
-                    block.type === "heading" && {
-                      fontFamily: FontFamily.bodyBold,
-                      fontSize: bodyFontSize + 4,
-                      lineHeight: bodyFontSize + 12,
-                    },
-                    block.type === "quote" && {
-                      fontFamily: FontFamily.bodyItalic,
-                      color: theme.textSecondary,
-                    },
-                    isChecked && {
-                      color: theme.textSecondary,
-                      textDecorationLine: "line-through",
-                      opacity: 0.72,
-                    },
-                  ]}
-                  placeholder={
-                    index === 0 && blocks.length === 1
-                      ? "Start typing your note..."
-                      : block.type === "checkbox"
-                      ? "To-do item"
-                      : block.type === "heading"
-                      ? "Section heading"
-                      : block.type === "quote"
-                      ? "Quote..."
-                      : block.type === "bullet"
-                      ? "List item"
-                      : ""
-                  }
-                  placeholderTextColor={theme.textSecondary}
-                  value={block.text}
-                  onFocus={() => setActiveBlockId(block.id)}
-                  onChangeText={(text) => handleChangeBlockText(block.id, text)}
-                  onSubmitEditing={() => handleSubmitBlock(block.id)}
-                  onKeyPress={({ nativeEvent }) =>
-                    handleBlockKeyPress(block.id, nativeEvent.key)
-                  }
-                  multiline={block.type === "text"}
-                  blurOnSubmit={block.type !== "text"}
-                  autoFocus={!initialNote && index === 0}
-                  returnKeyType={block.type === "text" ? "default" : "next"}
-                />
+                {Platform.OS === "web" ? (
+                  <TextInput {...commonProps} value={block.text} />
+                ) : (
+                  <TextInput {...commonProps}>
+                    {renderBlockChildren(block, isChecked)}
+                  </TextInput>
+                )}
               </View>
             );
           })}
         </View>
       </ScrollView>
 
-      {/* Extra Menu — Formatting Drawer (Figma #929:3303) */}
+      {/* Extra Menu — Formatting Drawer (plain View so taps never dismiss keyboard) */}
       {formatDrawerOpen && (
         <View
           style={[
@@ -789,84 +1151,84 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             },
           ]}
         >
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.formatDrawerContent}
-          >
+          <View style={styles.formatDrawerContent}>
             {/* Row 1: Inline Text Style + Alignment */}
             <View style={styles.formatRow}>
-              <TouchableOpacity
+              <ToolbarButton
                 style={[
                   styles.fmtBtn,
                   {
-                    backgroundColor: format.bold
+                    backgroundColor: isBoldActive
                       ? theme.accent
                       : theme.surface,
                   },
                 ]}
-                onPress={() => updateFormat({ bold: !format.bold })}
+                onPress={() => handleToggleInlineStyle("bold")}
+                accessibilityLabel="Bold"
               >
                 <MaterialIcons
                   name="format-bold"
                   size={20}
-                  color={format.bold ? theme.onAccent : theme.textHeading}
+                  color={isBoldActive ? theme.onAccent : theme.textHeading}
                 />
-              </TouchableOpacity>
-              <TouchableOpacity
+              </ToolbarButton>
+
+              <ToolbarButton
                 style={[
                   styles.fmtBtn,
                   {
-                    backgroundColor: format.italic
+                    backgroundColor: isItalicActive
                       ? theme.accent
                       : theme.surface,
                   },
                 ]}
-                onPress={() => updateFormat({ italic: !format.italic })}
+                onPress={() => handleToggleInlineStyle("italic")}
+                accessibilityLabel="Italic"
               >
                 <MaterialIcons
                   name="format-italic"
                   size={20}
-                  color={format.italic ? theme.onAccent : theme.textHeading}
+                  color={isItalicActive ? theme.onAccent : theme.textHeading}
                 />
-              </TouchableOpacity>
-              <TouchableOpacity
+              </ToolbarButton>
+
+              <ToolbarButton
                 style={[
                   styles.fmtBtn,
                   {
-                    backgroundColor: format.underline
+                    backgroundColor: isUnderlineActive
                       ? theme.accent
                       : theme.surface,
                   },
                 ]}
-                onPress={() => updateFormat({ underline: !format.underline })}
+                onPress={() => handleToggleInlineStyle("underline")}
+                accessibilityLabel="Underline"
               >
                 <MaterialIcons
                   name="format-underlined"
                   size={20}
-                  color={format.underline ? theme.onAccent : theme.textHeading}
+                  color={isUnderlineActive ? theme.onAccent : theme.textHeading}
                 />
-              </TouchableOpacity>
-              <TouchableOpacity
+              </ToolbarButton>
+
+              <ToolbarButton
                 style={[
                   styles.fmtBtn,
                   {
-                    backgroundColor: format.strikethrough
+                    backgroundColor: isStrikeActive
                       ? theme.accent
                       : theme.surface,
                   },
                 ]}
-                onPress={() =>
-                  updateFormat({ strikethrough: !format.strikethrough })
-                }
+                onPress={() => handleToggleInlineStyle("strikethrough")}
+                accessibilityLabel="Strikethrough"
               >
                 <MaterialIcons
                   name="strikethrough-s"
                   size={20}
-                  color={
-                    format.strikethrough ? theme.onAccent : theme.textHeading
-                  }
+                  color={isStrikeActive ? theme.onAccent : theme.textHeading}
                 />
-              </TouchableOpacity>
+              </ToolbarButton>
 
               <View
                 style={[styles.vDivider, { backgroundColor: theme.divider }]}
@@ -875,7 +1237,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               {(["left", "center", "right"] as TextAlign[]).map((align) => {
                 const active = (format.textAlign || "left") === align;
                 return (
-                  <TouchableOpacity
+                  <ToolbarButton
                     key={align}
                     style={[
                       styles.fmtBtn,
@@ -883,7 +1245,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         backgroundColor: active ? theme.accent : theme.surface,
                       },
                     ]}
-                    onPress={() => updateFormat({ textAlign: align })}
+                    onPress={() => updateNoteFormat({ textAlign: align })}
+                    accessibilityLabel={`Align ${align}`}
                   >
                     <MaterialIcons
                       name={
@@ -896,14 +1259,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       size={19}
                       color={active ? theme.onAccent : theme.textHeading}
                     />
-                  </TouchableOpacity>
+                  </ToolbarButton>
                 );
               })}
             </View>
 
             {/* Row 2: Block Types + Size */}
             <View style={styles.formatRow}>
-              <TouchableOpacity
+              <ToolbarButton
                 style={[
                   styles.fmtPill,
                   {
@@ -914,6 +1277,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   },
                 ]}
                 onPress={() => handleToggleBlockType("heading")}
+                accessibilityLabel="Heading"
               >
                 <Text
                   style={[
@@ -928,8 +1292,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 >
                   H1
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </ToolbarButton>
+
+              <ToolbarButton
                 style={[
                   styles.fmtPill,
                   {
@@ -940,6 +1305,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   },
                 ]}
                 onPress={() => handleToggleBlockType("bullet")}
+                accessibilityLabel="Bullet list"
               >
                 <MaterialIcons
                   name="format-list-bulleted"
@@ -950,8 +1316,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       : theme.textHeading
                   }
                 />
-              </TouchableOpacity>
-              <TouchableOpacity
+              </ToolbarButton>
+
+              <ToolbarButton
                 style={[
                   styles.fmtPill,
                   {
@@ -962,6 +1329,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   },
                 ]}
                 onPress={() => handleToggleBlockType("quote")}
+                accessibilityLabel="Quote"
               >
                 <MaterialIcons
                   name="format-quote"
@@ -972,7 +1340,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                       : theme.textHeading
                   }
                 />
-              </TouchableOpacity>
+              </ToolbarButton>
 
               <View
                 style={[styles.vDivider, { backgroundColor: theme.divider }]}
@@ -987,7 +1355,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               ).map((sz) => {
                 const active = (format.fontSize || "normal") === sz.id;
                 return (
-                  <TouchableOpacity
+                  <ToolbarButton
                     key={sz.id}
                     style={[
                       styles.fmtBtn,
@@ -995,7 +1363,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         backgroundColor: active ? theme.accent : theme.surface,
                       },
                     ]}
-                    onPress={() => updateFormat({ fontSize: sz.id })}
+                    onPress={() => updateNoteFormat({ fontSize: sz.id })}
+                    accessibilityLabel={`Font size ${sz.label}`}
                   >
                     <Text
                       style={[
@@ -1005,7 +1374,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     >
                       {sz.label}
                     </Text>
-                  </TouchableOpacity>
+                  </ToolbarButton>
                 );
               })}
             </View>
@@ -1019,9 +1388,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               </Text>
               <View style={styles.swatchRow}>
                 {NOTE_TEXT_COLORS.map((col) => {
-                  const active = (format.textColor ?? null) === col.value;
+                  const active = (activeTextColor ?? null) === col.value;
                   return (
-                    <TouchableOpacity
+                    <ToolbarButton
                       key={col.label}
                       style={[
                         styles.colorDot,
@@ -1031,7 +1400,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           borderWidth: active ? 2.5 : 1,
                         },
                       ]}
-                      onPress={() => updateFormat({ textColor: col.value })}
+                      onPress={() => handleSelectTextColor(col.value)}
+                      accessibilityLabel={`Text color ${col.label}`}
                     >
                       {col.value === null && (
                         <MaterialIcons
@@ -1040,7 +1410,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           color={theme.bg}
                         />
                       )}
-                    </TouchableOpacity>
+                    </ToolbarButton>
                   );
                 })}
               </View>
@@ -1059,7 +1429,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     (format.cardColor ?? null) ===
                     (tint.label === "Default" ? null : tint.label);
                   return (
-                    <TouchableOpacity
+                    <ToolbarButton
                       key={tint.label}
                       style={[
                         styles.colorDot,
@@ -1073,11 +1443,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                         },
                       ]}
                       onPress={() =>
-                        updateFormat({
+                        updateNoteFormat({
                           cardColor:
                             tint.label === "Default" ? null : tint.label,
                         })
                       }
+                      accessibilityLabel={`Note tint ${tint.label}`}
                     >
                       {active && (
                         <MaterialIcons
@@ -1090,16 +1461,16 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                           }
                         />
                       )}
-                    </TouchableOpacity>
+                    </ToolbarButton>
                   );
                 })}
               </View>
             </View>
-          </ScrollView>
+          </View>
         </View>
       )}
 
-      {/* Editor Control Panel above Keyboard (Figma > Notes Redactor) */}
+      {/* Editor Control Panel above Keyboard */}
       <View
         style={[
           styles.controlPanel,
@@ -1111,7 +1482,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         ]}
       >
         <View style={styles.controlGroup}>
-          <TouchableOpacity
+          <ToolbarButton
             style={[
               styles.ctrlBtn,
               activeBlock?.type === "checkbox" && {
@@ -1130,9 +1501,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   : theme.textHeading
               }
             />
-          </TouchableOpacity>
+          </ToolbarButton>
 
-          <TouchableOpacity
+          <ToolbarButton
             style={[
               styles.ctrlBtn,
               formatDrawerOpen && { backgroundColor: theme.accentSoft },
@@ -1145,9 +1516,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
               size={24}
               color={formatDrawerOpen ? theme.accent : theme.textHeading}
             />
-          </TouchableOpacity>
+          </ToolbarButton>
 
-          <TouchableOpacity
+          <ToolbarButton
             style={styles.ctrlBtn}
             onPress={() => handleToggleBlockType("bullet")}
             accessibilityLabel="Bullet list"
@@ -1161,11 +1532,11 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   : theme.textHeading
               }
             />
-          </TouchableOpacity>
+          </ToolbarButton>
         </View>
 
         <View style={styles.controlGroup}>
-          <TouchableOpacity
+          <ToolbarButton
             style={[
               styles.ctrlBtn,
               undoStack.length === 0 && styles.inactiveCtrl,
@@ -1181,9 +1552,9 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 undoStack.length > 0 ? theme.textHeading : theme.textSecondary
               }
             />
-          </TouchableOpacity>
+          </ToolbarButton>
 
-          <TouchableOpacity
+          <ToolbarButton
             style={[
               styles.ctrlBtn,
               redoStack.length === 0 && styles.inactiveCtrl,
@@ -1199,7 +1570,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 redoStack.length > 0 ? theme.textHeading : theme.textSecondary
               }
             />
-          </TouchableOpacity>
+          </ToolbarButton>
         </View>
       </View>
 
@@ -1414,6 +1785,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingTop: 16,
     paddingBottom: 80,
+    flexGrow: 1,
   },
   titleInput: {
     fontFamily: FontFamily.bodyBold,
@@ -1467,33 +1839,35 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     textAlignVertical: "top",
   },
+  multilineBlockInput: {
+    minHeight: 80,
+  },
   formatDrawer: {
     borderTopWidth: 1,
-    maxHeight: 215,
   },
   formatDrawerContent: {
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    gap: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 10,
   },
   formatRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 7,
     flexWrap: "wrap",
   },
   fmtBtn: {
-    width: 38,
-    height: 36,
-    borderRadius: 10,
+    width: 36,
+    height: 34,
+    borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
   },
   fmtPill: {
-    minWidth: 42,
-    height: 36,
+    minWidth: 40,
+    height: 34,
     paddingHorizontal: 10,
-    borderRadius: 10,
+    borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1503,19 +1877,19 @@ const styles = StyleSheet.create({
   },
   vDivider: {
     width: 1,
-    height: 22,
+    height: 20,
     marginHorizontal: 2,
   },
   swatchSection: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 12,
+    gap: 10,
   },
   swatchLabel: {
     fontFamily: FontFamily.captions,
     fontSize: 12,
-    width: 68,
+    width: 66,
   },
   swatchRow: {
     flex: 1,
@@ -1525,9 +1899,9 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
   },
   colorDot: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
   },

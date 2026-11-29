@@ -16,6 +16,7 @@ import {
   parseContentLines,
   resolveNoteCardBackground,
 } from "../../util/noteUtils";
+import { segmentTextWithSpans } from "../../util/richText";
 
 interface NoteCardProps {
   note: Note;
@@ -311,13 +312,41 @@ export const NoteCard: React.FC<NoteCardProps> = ({
 
             if (!line.text.trim()) return null;
 
+            const lineSpans = note.format?.blockSpans?.[line.index];
+            const segments = segmentTextWithSpans(line.text, lineSpans);
+
             return (
               <Text
                 key={line.index}
                 style={[styles.bodyText, baseTextStyle]}
-                numberOfLines={viewMode === "grid" ? 2 : 2}
+                numberOfLines={2}
               >
-                {line.text}
+                {segments.map((seg, segIdx) => (
+                  <Text
+                    key={segIdx}
+                    style={{
+                      fontFamily:
+                        seg.attrs.bold && seg.attrs.italic
+                          ? FontFamily.bodyBoldItalic
+                          : seg.attrs.bold
+                          ? FontFamily.bodyBold
+                          : seg.attrs.italic
+                          ? FontFamily.bodyItalic
+                          : baseTextStyle.fontFamily,
+                      textDecorationLine:
+                        seg.attrs.underline && seg.attrs.strikethrough
+                          ? "underline line-through"
+                          : seg.attrs.underline
+                          ? "underline"
+                          : seg.attrs.strikethrough
+                          ? "line-through"
+                          : baseTextStyle.textDecorationLine,
+                      color: seg.attrs.color || baseTextStyle.color,
+                    }}
+                  >
+                    {seg.text}
+                  </Text>
+                ))}
               </Text>
             );
           })
