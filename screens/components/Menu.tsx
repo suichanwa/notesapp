@@ -301,7 +301,9 @@ const styles = StyleSheet.create({
   },
   swatchRow: {
     flexDirection: "row",
-    justifyContent: "space-between",
+    flexWrap: "wrap",
+    justifyContent: "flex-start",
+    gap: 10,
     alignItems: "center",
   },
   swatch: {

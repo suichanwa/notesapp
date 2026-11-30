@@ -7,6 +7,7 @@ import {
   Modal,
   PanResponder,
   LayoutChangeEvent,
+  Platform,
 } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
@@ -26,6 +27,10 @@ interface DrawingModalProps {
   onClose: () => void;
 }
 
+interface CachedStroke extends DrawingStroke {
+  d: string;
+}
+
 const PEN_COLORS = [
   "#FFFFFF",
   "#141414",
@@ -42,6 +47,8 @@ const STROKE_WIDTHS = [
   { label: "Medium", value: 5 },
   { label: "Thick", value: 10 },
 ];
+
+const MIN_POINT_DIST_SQ = 6.25; // 2.5px squared — filters micro-jitter on 120Hz screens
 
 export function pointsToSvgPath(points: { x: number; y: number }[]): string {
   if (points.length === 0) return "";
@@ -62,6 +69,24 @@ export function pointsToSvgPath(points: { x: number; y: number }[]): string {
   return d;
 }
 
+const CompletedStrokesLayer = React.memo<{ strokes: CachedStroke[] }>(
+  ({ strokes }) => (
+    <>
+      {strokes.map((st, idx) => (
+        <Path
+          key={idx}
+          d={st.d}
+          stroke={st.color}
+          strokeWidth={st.width}
+          fill="none"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      ))}
+    </>
+  )
+);
+
 export const DrawingModal: React.FC<DrawingModalProps> = ({
   visible,
   initialStrokes = [],
@@ -74,15 +99,30 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
   const canvasBg = isDark ? "#121010" : "#FFFFFF";
   const defaultInk = isDark ? "#FFFFFF" : "#141414";
 
-  const [strokes, setStrokes] = useState<DrawingStroke[]>(initialStrokes);
-  const [redoStrokes, setRedoStrokes] = useState<DrawingStroke[]>([]);
-  const [activeStroke, setActiveStroke] = useState<DrawingStroke | null>(null);
+  const [strokes, setStrokes] = useState<CachedStroke[]>(() =>
+    initialStrokes.map((s) => ({ ...s, d: pointsToSvgPath(s.points) }))
+  );
+  const [redoStrokes, setRedoStrokes] = useState<CachedStroke[]>([]);
+  const [isDrawing, setIsDrawing] = useState(false);
+  // Web-only RAF-coalesced active path display (native uses zero-rerender setNativeProps)
+  const [webActivePath, setWebActivePath] = useState<{
+    d: string;
+    color: string;
+    width: number;
+  } | null>(null);
+
   const [penColor, setPenColor] = useState<string>(defaultInk);
   const [strokeWidth, setStrokeWidth] = useState<number>(5);
   const [isEraser, setIsEraser] = useState<boolean>(false);
 
   const canvasSizeRef = useRef({ width: 360, height: 480 });
-  const activeStrokeRef = useRef<DrawingStroke | null>(null);
+  const activePathRef = useRef<Path | null>(null);
+  const activePointsRef = useRef<{ x: number; y: number }[]>([]);
+  const activePathDRef = useRef<string>("");
+  const activeColorRef = useRef<string>(defaultInk);
+  const activeWidthRef = useRef<number>(5);
+  const rafPendingRef = useRef<boolean>(false);
+
   const penColorRef = useRef(penColor);
   const strokeWidthRef = useRef(strokeWidth);
   const isEraserRef = useRef(isEraser);
@@ -95,13 +135,64 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
 
   React.useEffect(() => {
     if (visible) {
-      setStrokes(initialStrokes);
+      setStrokes(
+        initialStrokes.map((s) => ({ ...s, d: pointsToSvgPath(s.points) }))
+      );
       setRedoStrokes([]);
-      setActiveStroke(null);
+      setIsDrawing(false);
+      setWebActivePath(null);
+      activePointsRef.current = [];
+      activePathDRef.current = "";
+      activePathRef.current?.setNativeProps?.({ d: "" });
       setPenColor(isDark ? "#FFFFFF" : "#141414");
       setIsEraser(false);
     }
   }, [visible, initialStrokes, isDark]);
+
+  const flushActivePath = () => {
+    if (Platform.OS !== "web") {
+      activePathRef.current?.setNativeProps?.({
+        d: activePathDRef.current,
+        stroke: activeColorRef.current,
+        strokeWidth: activeWidthRef.current,
+      });
+    } else if (!rafPendingRef.current) {
+      rafPendingRef.current = true;
+      requestAnimationFrame(() => {
+        rafPendingRef.current = false;
+        if (activePathDRef.current) {
+          setWebActivePath({
+            d: activePathDRef.current,
+            color: activeColorRef.current,
+            width: activeWidthRef.current,
+          });
+        }
+      });
+    }
+  };
+
+  const finishStroke = () => {
+    const pts = activePointsRef.current;
+    const rawD = activePathDRef.current;
+    const color = activeColorRef.current;
+    const width = activeWidthRef.current;
+
+    activePointsRef.current = [];
+    activePathDRef.current = "";
+    activePathRef.current?.setNativeProps?.({ d: "" });
+    setWebActivePath(null);
+    setIsDrawing(false);
+
+    if (pts.length > 0) {
+      const last = pts[pts.length - 1];
+      const finalD =
+        pts.length === 1
+          ? rawD
+          : `${rawD} L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+      setStrokes((prev) => [...prev, { points: pts, color, width, d: finalD }]);
+      setRedoStrokes([]);
+    }
+  };
 
   const panResponder = useMemo(
     () =>
@@ -110,47 +201,53 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
         onMoveShouldSetPanResponder: () => true,
         onPanResponderGrant: (evt) => {
           const { locationX, locationY } = evt.nativeEvent;
-          const next: DrawingStroke = {
-            points: [{ x: locationX, y: locationY }],
-            color: isEraserRef.current
-              ? canvasBgRef.current
-              : penColorRef.current,
-            width: isEraserRef.current
-              ? strokeWidthRef.current * 2.5
-              : strokeWidthRef.current,
-          };
-          activeStrokeRef.current = next;
-          setActiveStroke(next);
+          const x = Math.round(locationX * 10) / 10;
+          const y = Math.round(locationY * 10) / 10;
+          const color = isEraserRef.current
+            ? canvasBgRef.current
+            : penColorRef.current;
+          const width = isEraserRef.current
+            ? strokeWidthRef.current * 2.5
+            : strokeWidthRef.current;
+
+          activeColorRef.current = color;
+          activeWidthRef.current = width;
+          activePointsRef.current = [{ x, y }];
+          activePathDRef.current = `M ${x.toFixed(1)} ${y.toFixed(1)} L ${(x + 0.5).toFixed(1)} ${(y + 0.5).toFixed(1)}`;
+          setIsDrawing(true);
+          flushActivePath();
         },
         onPanResponderMove: (evt) => {
+          const pts = activePointsRef.current;
+          if (pts.length === 0) return;
+
           const { locationX, locationY } = evt.nativeEvent;
-          const cur = activeStrokeRef.current;
-          if (!cur) return;
-          const updated: DrawingStroke = {
-            ...cur,
-            points: [...cur.points, { x: locationX, y: locationY }],
-          };
-          activeStrokeRef.current = updated;
-          setActiveStroke(updated);
-        },
-        onPanResponderRelease: () => {
-          const finished = activeStrokeRef.current;
-          activeStrokeRef.current = null;
-          setActiveStroke(null);
-          if (finished && finished.points.length > 0) {
-            setStrokes((prev) => [...prev, finished]);
-            setRedoStrokes([]);
+          const prev = pts[pts.length - 1];
+          const dx = locationX - prev.x;
+          const dy = locationY - prev.y;
+          if (dx * dx + dy * dy < MIN_POINT_DIST_SQ) {
+            return;
           }
-        },
-        onPanResponderTerminate: () => {
-          const finished = activeStrokeRef.current;
-          activeStrokeRef.current = null;
-          setActiveStroke(null);
-          if (finished && finished.points.length > 0) {
-            setStrokes((prev) => [...prev, finished]);
-            setRedoStrokes([]);
+
+          const x = Math.round(locationX * 10) / 10;
+          const y = Math.round(locationY * 10) / 10;
+
+          if (pts.length === 1) {
+            // Replace dot stub with smooth curve start
+            const midX = (prev.x + x) / 2;
+            const midY = (prev.y + y) / 2;
+            activePathDRef.current = `M ${prev.x.toFixed(1)} ${prev.y.toFixed(1)} Q ${prev.x.toFixed(1)} ${prev.y.toFixed(1)} ${midX.toFixed(1)} ${midY.toFixed(1)}`;
+          } else {
+            const midX = (prev.x + x) / 2;
+            const midY = (prev.y + y) / 2;
+            activePathDRef.current += ` Q ${prev.x.toFixed(1)} ${prev.y.toFixed(1)} ${midX.toFixed(1)} ${midY.toFixed(1)}`;
           }
+
+          pts.push({ x, y });
+          flushActivePath();
         },
+        onPanResponderRelease: finishStroke,
+        onPanResponderTerminate: finishStroke,
       }),
     []
   );
@@ -187,18 +284,18 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
       return;
     }
     onSave({
-      strokes,
+      strokes: strokes.map(({ points, color, width }) => ({
+        points,
+        color,
+        width,
+      })),
       canvasWidth: canvasSizeRef.current.width,
       canvasHeight: canvasSizeRef.current.height,
     });
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
       <View style={[styles.container, { backgroundColor: theme.bg }]}>
         {/* Header */}
         <View
@@ -268,30 +365,32 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
           {...panResponder.panHandlers}
         >
           <Svg style={StyleSheet.absoluteFill}>
-            {strokes.map((st, idx) => (
+            <CompletedStrokesLayer strokes={strokes} />
+            {Platform.OS !== "web" ? (
               <Path
-                key={idx}
-                d={pointsToSvgPath(st.points)}
-                stroke={st.color}
-                strokeWidth={st.width}
+                ref={activePathRef}
+                d=""
+                stroke={isEraser ? canvasBg : penColor}
+                strokeWidth={isEraser ? strokeWidth * 2.5 : strokeWidth}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
               />
-            ))}
-            {activeStroke && (
-              <Path
-                d={pointsToSvgPath(activeStroke.points)}
-                stroke={activeStroke.color}
-                strokeWidth={activeStroke.width}
-                fill="none"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+            ) : (
+              webActivePath && (
+                <Path
+                  d={webActivePath.d}
+                  stroke={webActivePath.color}
+                  strokeWidth={webActivePath.width}
+                  fill="none"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              )
             )}
           </Svg>
 
-          {strokes.length === 0 && !activeStroke && (
+          {strokes.length === 0 && !isDrawing && (
             <View style={styles.hintOverlay} pointerEvents="none">
               <MaterialIcons
                 name="draw"
@@ -316,7 +415,6 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
             },
           ]}
         >
-          {/* Color Swatches */}
           <View style={styles.swatchRow}>
             {PEN_COLORS.map((color) => {
               const active = !isEraser && penColor === color;
@@ -341,7 +439,6 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
             })}
           </View>
 
-          {/* Widths + Eraser + Clear */}
           <View style={styles.toolRow}>
             <View style={styles.widthGroup}>
               {STROKE_WIDTHS.map((w) => {
@@ -384,9 +481,7 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
                 style={[
                   styles.toolChip,
                   {
-                    backgroundColor: isEraser
-                      ? theme.accent
-                      : theme.surface,
+                    backgroundColor: isEraser ? theme.accent : theme.surface,
                     borderColor: isEraser ? theme.accent : theme.border,
                   },
                 ]}

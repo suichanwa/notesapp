@@ -13,11 +13,13 @@ import {
   Modal,
   BackHandler,
   Image,
+  Keyboard,
   TextStyle,
   useWindowDimensions,
   NativeSyntheticEvent,
   TextInputSelectionChangeEventData,
 } from "react-native";
+import * as Clipboard from "expo-clipboard";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
@@ -57,9 +59,10 @@ import {
   parseMarkdownToBlocks,
 } from "../../util/markdownImport";
 import {
-  pickImageFromGallery,
+  pickImagesFromGallery,
   takePhotoWithCamera,
 } from "../../util/mediaStorage";
+import { startVoiceDictation } from "../../util/speechDictation";
 import { DrawingModal } from "./DrawingModal";
 import { DrawingPreview } from "./DrawingPreview";
 import { TableBlockView } from "./TableBlockView";
@@ -393,6 +396,29 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     null
   );
   const [lightboxImageUri, setLightboxImageUri] = useState<string | null>(null);
+  const [isDictating, setIsDictating] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+
+  // Auto-scroll refs so keyboard never obscures active text
+  const canvasScrollRef = useRef<ScrollView | null>(null);
+  const canvasViewportHeightRef = useRef<number>(400);
+  const scrollOffsetRef = useRef<number>(0);
+  const blocksOriginYRef = useRef<number>(0);
+  const blockLayoutMapRef = useRef<Record<string, { y: number; h: number }>>({});
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToastMessage(null), 2100);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
 
   // Undo / Redo history stacks
   const [undoStack, setUndoStack] = useState<EditorSnapshot[]>([]);
@@ -617,6 +643,47 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       });
     }
   };
+
+  const ensureBlockVisible = useCallback((blockId: string) => {
+    const layout = blockLayoutMapRef.current[blockId];
+    if (!layout || !canvasScrollRef.current) return;
+    const viewportH = canvasViewportHeightRef.current;
+    if (viewportH <= 0) return;
+
+    const absTop = blocksOriginYRef.current + layout.y;
+    const absBottom = absTop + Math.max(layout.h, 36);
+    const visibleTop = scrollOffsetRef.current;
+    const visibleBottom = visibleTop + viewportH - 32;
+
+    if (absBottom > visibleBottom) {
+      const targetY = Math.max(0, absBottom - viewportH + 72);
+      canvasScrollRef.current.scrollTo({ y: targetY, animated: true });
+    } else if (absTop < visibleTop + 16) {
+      const targetY = Math.max(0, absTop - 24);
+      canvasScrollRef.current.scrollTo({ y: targetY, animated: true });
+    }
+  }, []);
+
+  useEffect(() => {
+    const showEvent =
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
+    const hideEvent =
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
+
+    const showSub = Keyboard.addListener(showEvent, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height ?? 260);
+      setTimeout(() => {
+        ensureBlockVisible(activeBlockId);
+      }, 90);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, [activeBlockId, ensureBlockVisible]);
 
   const handleSelectionChange = (
     blockId: string,
@@ -976,13 +1043,112 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
     setFormat((prev) => ({ ...prev, ...patch }));
   };
 
-  // Media & Drawing Handlers
-  const handleAddGalleryPhoto = async () => {
+  // Media, Voice Dictation & Copy All Handlers
+  const handleAddGalleryPhotos = async () => {
     setMediaSheetVisible(false);
-    const attachment = await pickImageFromGallery();
-    if (attachment) {
+    const picked = await pickImagesFromGallery();
+    if (picked.length > 0) {
       pushHistory(true);
-      setAttachments((prev) => [...prev, attachment]);
+      setAttachments((prev) => [...prev, ...picked]);
+      showToast(
+        picked.length === 1
+          ? "1 photo added"
+          : `${picked.length} photos added`
+      );
+    }
+  };
+
+  const handleVoiceDictation = async () => {
+    if (isDictating) return;
+    setIsDictating(true);
+    try {
+      const spoken = await startVoiceDictation("Speak your note...");
+      if (!spoken) return;
+
+      pushHistory(true);
+      const sel = selectionRef.current;
+      const target =
+        blocks.find((b) => b.id === activeBlockId && b.type !== "table") ??
+        blocks.find((b) => b.type !== "table");
+
+      if (!target) {
+        setBlocks((prev) => [
+          ...prev,
+          { id: makeBlockId(), type: "text", text: spoken, spans: [] },
+        ]);
+        showToast("Voice note inserted");
+        return;
+      }
+
+      const insertAt =
+        sel.blockId === target.id &&
+        sel.start >= 0 &&
+        sel.end <= target.text.length
+          ? { start: sel.start, end: sel.end }
+          : { start: target.text.length, end: target.text.length };
+
+      const before = target.text.slice(0, insertAt.start);
+      const after = target.text.slice(insertAt.end);
+      const needLeadingSpace = before.length > 0 && !/[\s\n]$/.test(before);
+      const needTrailingSpace = after.length > 0 && !/^[\s\n]/.test(after);
+      const inserted = `${needLeadingSpace ? " " : ""}${spoken}${
+        needTrailingSpace ? " " : ""
+      }`;
+      const nextText = `${before}${inserted}${after}`;
+
+      setBlocks((prev) =>
+        prev.map((blk) => {
+          if (blk.id !== target.id) return blk;
+          return {
+            ...blk,
+            text: nextText,
+            spans: adjustSpansForTextChange(
+              blk.text,
+              nextText,
+              blk.spans,
+              typingStyle
+            ),
+          };
+        })
+      );
+      showToast("Dictated text added");
+    } finally {
+      setIsDictating(false);
+    }
+  };
+
+  const handleCopyAll = async () => {
+    setMoreMenuVisible(false);
+    const parts: string[] = [];
+    if (title.trim()) {
+      parts.push(title.trim());
+    }
+    for (const blk of blocks) {
+      if (blk.type === "table" && blk.table) {
+        const headerLine = `| ${blk.table.headers.join(" | ")} |`;
+        const sepLine = `| ${blk.table.headers.map(() => "---").join(" | ")} |`;
+        const rowLines = blk.table.rows.map((r) => `| ${r.join(" | ")} |`);
+        parts.push([headerLine, sepLine, ...rowLines].join("\n"));
+      } else if (blk.type === "checkbox") {
+        parts.push(`${blk.checked ? "- [x] " : "- [ ] "}${blk.text}`);
+      } else if (blk.type === "bullet") {
+        parts.push(`• ${blk.text}`);
+      } else if (blk.type === "quote") {
+        parts.push(`> ${blk.text}`);
+      } else if (blk.text.trim().length > 0) {
+        parts.push(blk.text);
+      }
+    }
+    const fullText = parts.join("\n\n").trim();
+    if (!fullText) {
+      showToast("Nothing to copy");
+      return;
+    }
+    try {
+      await Clipboard.setStringAsync(fullText);
+      showToast("Copied all to clipboard");
+    } catch {
+      Alert.alert("Copy Failed", "Could not copy note text to clipboard.");
     }
   };
 
@@ -1221,8 +1387,19 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
       {/* Scrollable Editor Canvas */}
       <ScrollView
+        ref={canvasScrollRef}
         style={styles.canvas}
-        contentContainerStyle={styles.canvasContent}
+        contentContainerStyle={[
+          styles.canvasContent,
+          { paddingBottom: keyboardHeight > 0 ? 140 : 80 },
+        ]}
+        onLayout={(e) => {
+          canvasViewportHeightRef.current = e.nativeEvent.layout.height;
+        }}
+        onScroll={(e) => {
+          scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+        }}
+        scrollEventThrottle={16}
         keyboardShouldPersistTaps="always"
         keyboardDismissMode="none"
         showsVerticalScrollIndicator={false}
@@ -1307,7 +1484,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </View>
         )}
 
-        <View style={styles.blocksContainer}>
+        <View
+          style={styles.blocksContainer}
+          onLayout={(e) => {
+            blocksOriginYRef.current = e.nativeEvent.layout.y;
+          }}
+        >
           {blocks.map((block, index) => {
             if (block.type === "table" && block.table) {
               return (
@@ -1399,7 +1581,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   ? "List item"
                   : "",
               placeholderTextColor: theme.textSecondary,
-              onFocus: () => setActiveBlockId(block.id),
+              onFocus: () => {
+                setActiveBlockId(block.id);
+                setTimeout(() => ensureBlockVisible(block.id), 120);
+              },
+              onContentSizeChange: () => {
+                if (activeBlockId === block.id && keyboardHeight > 0) {
+                  ensureBlockVisible(block.id);
+                }
+              },
               onSelectionChange: (
                 e: NativeSyntheticEvent<TextInputSelectionChangeEventData>
               ) => handleSelectionChange(block.id, e),
@@ -1428,6 +1618,12 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             return (
               <View
                 key={block.id}
+                onLayout={(e) => {
+                  blockLayoutMapRef.current[block.id] = {
+                    y: e.nativeEvent.layout.y,
+                    h: e.nativeEvent.layout.height,
+                  };
+                }}
                 style={[
                   styles.blockRow,
                   block.type === "quote" && [
@@ -2007,6 +2203,21 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           >
             <MaterialIcons name="draw" size={22} color={theme.textHeading} />
           </ToolbarButton>
+
+          <ToolbarButton
+            style={[
+              styles.ctrlBtn,
+              isDictating && { backgroundColor: theme.accentSoft },
+            ]}
+            onPress={handleVoiceDictation}
+            accessibilityLabel="Voice dictation"
+          >
+            <MaterialIcons
+              name={isDictating ? "mic" : "mic-none"}
+              size={22}
+              color={isDictating ? theme.accent : theme.textHeading}
+            />
+          </ToolbarButton>
         </View>
 
         <View style={styles.controlGroup}>
@@ -2078,7 +2289,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <View style={styles.moreList}>
               <TouchableOpacity
                 style={[styles.moreRow, { backgroundColor: theme.surface }]}
-                onPress={handleAddGalleryPhoto}
+                onPress={handleAddGalleryPhotos}
               >
                 <MaterialIcons
                   name="photo-library"
@@ -2088,7 +2299,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                 <Text
                   style={[styles.moreRowText, { color: theme.textHeading }]}
                 >
-                  Choose Photo from Gallery
+                  Choose Photos from Gallery
                 </Text>
               </TouchableOpacity>
               <TouchableOpacity
@@ -2220,6 +2431,20 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             <View style={styles.moreList}>
               <TouchableOpacity
                 style={[styles.moreRow, { backgroundColor: theme.surface }]}
+                onPress={handleCopyAll}
+              >
+                <MaterialIcons
+                  name="content-copy"
+                  size={20}
+                  color={theme.accent}
+                />
+                <Text style={[styles.moreRowText, { color: theme.textHeading }]}>
+                  Copy All
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.moreRow, { backgroundColor: theme.surface }]}
                 onPress={handleFormatExistingMarkdown}
               >
                 <MaterialIcons
@@ -2336,6 +2561,24 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </Pressable>
         </Pressable>
       </Modal>
+      {/* Toast Feedback */}
+      {toastMessage && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.toastPill,
+            {
+              backgroundColor: theme.surfaceElevated,
+              borderColor: theme.accent,
+            },
+          ]}
+        >
+          <MaterialIcons name="check-circle" size={16} color={theme.accent} />
+          <Text style={[styles.toastText, { color: theme.textHeading }]}>
+            {toastMessage}
+          </Text>
+        </View>
+      )}
     </KeyboardAvoidingView>
   );
 };
@@ -2653,5 +2896,22 @@ const styles = StyleSheet.create({
   lightboxImage: {
     width: "94%",
     height: "80%",
+  },
+  toastPill: {
+    position: "absolute",
+    bottom: 66,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    elevation: 6,
+  },
+  toastText: {
+    fontFamily: FontFamily.captions,
+    fontSize: 13,
   },
 });

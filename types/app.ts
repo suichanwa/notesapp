@@ -1,4 +1,13 @@
-export type ThemeAccent = "orange" | "grey" | "blue" | "green" | "yellow";
+export type ThemeAccent =
+  | "orange"
+  | "grey"
+  | "blue"
+  | "green"
+  | "yellow"
+  | "purple"
+  | "rose"
+  | "teal"
+  | "custom";
 
 export type SortBy = "updatedAt" | "createdAt";
 

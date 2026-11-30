@@ -10,6 +10,7 @@
 -keep class com.facebook.jni.** { *; }
 
 # Native libraries
+-keep class com.suichanwa.notesapp.** { *; }
 -keep class com.swmansion.** { *; }
 -keep class com.horcrux.svg.** { *; }
 -keep class com.reactnativecommunity.asyncstorage.** { *; }

@@ -8,9 +8,10 @@ const MEDIA_DIR = `${FileSystem.documentDirectory ?? ""}notes_media/`;
 async function persistPickedImage(
   sourceUri: string,
   width?: number,
-  height?: number
+  height?: number,
+  indexOffset = 0
 ): Promise<NoteAttachment> {
-  const id = `img_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
+  const id = `img_${Date.now()}_${indexOffset}_${Math.floor(Math.random() * 10000)}`;
   const aspectRatio =
     width && height && width > 0 && height > 0 ? width / height : 4 / 3;
 
@@ -53,7 +54,7 @@ async function persistPickedImage(
   }
 }
 
-export async function pickImageFromGallery(): Promise<NoteAttachment | null> {
+export async function pickImagesFromGallery(): Promise<NoteAttachment[]> {
   try {
     if (Platform.OS !== "web") {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
@@ -62,33 +63,40 @@ export async function pickImageFromGallery(): Promise<NoteAttachment | null> {
           "Permission Needed",
           "Allow photo library access to attach images to your notes."
         );
-        return null;
+        return [];
       }
     }
 
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
+      allowsMultipleSelection: true,
+      orderedSelection: true,
       allowsEditing: false,
       quality: 0.85,
     });
 
     if (result.canceled || !result.assets || result.assets.length === 0) {
-      return null;
+      return [];
     }
 
-    const asset = result.assets[0];
-    return persistPickedImage(asset.uri, asset.width, asset.height);
+    const persisted = await Promise.all(
+      result.assets.map((asset, idx) =>
+        persistPickedImage(asset.uri, asset.width, asset.height, idx)
+      )
+    );
+    return persisted;
   } catch (err) {
     console.warn("Image gallery pick failed:", err);
     Alert.alert("Error", "Could not open photo library.");
-    return null;
+    return [];
   }
 }
 
 export async function takePhotoWithCamera(): Promise<NoteAttachment | null> {
   try {
     if (Platform.OS === "web") {
-      return pickImageFromGallery();
+      const picked = await pickImagesFromGallery();
+      return picked[0] ?? null;
     }
 
     const perm = await ImagePicker.requestCameraPermissionsAsync();
@@ -111,7 +119,7 @@ export async function takePhotoWithCamera(): Promise<NoteAttachment | null> {
     }
 
     const asset = result.assets[0];
-    return persistPickedImage(asset.uri, asset.width, asset.height);
+    return persistPickedImage(asset.uri, asset.width, asset.height, 0);
   } catch (err) {
     console.warn("Camera capture failed:", err);
     Alert.alert("Error", "Could not open camera.");

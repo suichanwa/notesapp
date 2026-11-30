@@ -43,8 +43,98 @@ export interface ThemePalette {
   overlay: string;
 }
 
+export type PresetThemeAccent = Exclude<ThemeAccent, "custom">;
+
+export function hexToRgb(hex: string): { r: number; g: number; b: number } | null {
+  const clean = hex.trim().replace(/^#/, "");
+  if (!/^[0-9a-fA-F]{6}$/.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16),
+  };
+}
+
+function rgbToHex(r: number, g: number, b: number): string {
+  const clamp = (v: number) => Math.max(0, Math.min(255, Math.round(v)));
+  return (
+    "#" +
+    [clamp(r), clamp(g), clamp(b)]
+      .map((v) => v.toString(16).padStart(2, "0"))
+      .join("")
+      .toUpperCase()
+  );
+}
+
+function mixRgb(
+  base: { r: number; g: number; b: number },
+  tint: { r: number; g: number; b: number },
+  weight: number
+): string {
+  return rgbToHex(
+    base.r * (1 - weight) + tint.r * weight,
+    base.g * (1 - weight) + tint.g * weight,
+    base.b * (1 - weight) + tint.b * weight
+  );
+}
+
+export function buildCustomPalette(
+  accentHex: string,
+  isDark: boolean
+): ThemePalette {
+  const rgb = hexToRgb(accentHex) ?? { r: 226, g: 52, b: 13 };
+  const normalizedHex = rgbToHex(rgb.r, rgb.g, rgb.b);
+  const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
+  const onAccent = luminance > 0.62 ? "#111111" : "#FFFFFF";
+
+  if (isDark) {
+    const black = { r: 5, g: 5, b: 6 };
+    const surf = { r: 16, g: 16, b: 18 };
+    const elev = { r: 27, g: 27, b: 30 };
+    const sys = { r: 34, g: 34, b: 38 };
+    return {
+      bg: mixRgb(black, rgb, 0.04),
+      surface: mixRgb(surf, rgb, 0.06),
+      surfaceElevated: mixRgb(elev, rgb, 0.08),
+      system: mixRgb(sys, rgb, 0.09),
+      border: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.24)`,
+      divider: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.18)`,
+      textHeading: "#F5F5F7",
+      textSecondary: "rgba(245, 245, 247, 0.64)",
+      accent: normalizedHex,
+      accentSoft: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.18)`,
+      onAccent,
+      danger: "#EF4444",
+      dangerSoft: "rgba(239, 68, 68, 0.16)",
+      success: "#22C55E",
+      overlay: "rgba(0, 0, 0, 0.65)",
+    };
+  }
+
+  const white = { r: 255, g: 255, b: 255 };
+  const lightSurf = { r: 245, g: 245, b: 247 };
+  const lightSys = { r: 235, g: 235, b: 238 };
+  return {
+    bg: mixRgb(white, rgb, 0.025),
+    surface: mixRgb(lightSurf, rgb, 0.06),
+    surfaceElevated: "#FFFFFF",
+    system: mixRgb(lightSys, rgb, 0.08),
+    border: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.22)`,
+    divider: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.15)`,
+    textHeading: "#171719",
+    textSecondary: "rgba(23, 23, 25, 0.62)",
+    accent: normalizedHex,
+    accentSoft: `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.13)`,
+    onAccent,
+    danger: "#DC2626",
+    dangerSoft: "rgba(220, 38, 38, 0.12)",
+    success: "#16A34A",
+    overlay: "rgba(0, 0, 0, 0.45)",
+  };
+}
+
 export const THEME_PALETTES: Record<
-  ThemeAccent,
+  PresetThemeAccent,
   { dark: ThemePalette; light: ThemePalette }
 > = {
   orange: {
@@ -227,10 +317,118 @@ export const THEME_PALETTES: Record<
       overlay: "rgba(0, 0, 0, 0.45)",
     },
   },
+  purple: {
+    dark: {
+      bg: "#08040E",
+      surface: "#140D1F",
+      surfaceElevated: "#1F1530",
+      system: "#271B3B",
+      border: "rgba(155, 114, 214, 0.28)",
+      divider: "rgba(155, 114, 214, 0.2)",
+      textHeading: "#F4EEFC",
+      textSecondary: "rgba(244, 238, 252, 0.64)",
+      accent: "#A855F7",
+      accentSoft: "rgba(168, 85, 247, 0.18)",
+      onAccent: "#FFFFFF",
+      danger: "#EF4444",
+      dangerSoft: "rgba(239, 68, 68, 0.16)",
+      success: "#22C55E",
+      overlay: "rgba(0, 0, 0, 0.65)",
+    },
+    light: {
+      bg: "#FCF9FF",
+      surface: "#F3ECFA",
+      surfaceElevated: "#FFFFFF",
+      system: "#EAE0F7",
+      border: "rgba(130, 80, 200, 0.22)",
+      divider: "rgba(130, 80, 200, 0.15)",
+      textHeading: "#1E1230",
+      textSecondary: "rgba(30, 18, 48, 0.62)",
+      accent: "#9333EA",
+      accentSoft: "rgba(147, 51, 234, 0.13)",
+      onAccent: "#FFFFFF",
+      danger: "#DC2626",
+      dangerSoft: "rgba(220, 38, 38, 0.12)",
+      success: "#16A34A",
+      overlay: "rgba(0, 0, 0, 0.45)",
+    },
+  },
+  rose: {
+    dark: {
+      bg: "#0E0307",
+      surface: "#1B0B12",
+      surfaceElevated: "#29121C",
+      system: "#331723",
+      border: "rgba(214, 102, 138, 0.28)",
+      divider: "rgba(214, 102, 138, 0.2)",
+      textHeading: "#FDEEF3",
+      textSecondary: "rgba(253, 238, 243, 0.64)",
+      accent: "#F43F5E",
+      accentSoft: "rgba(244, 63, 94, 0.18)",
+      onAccent: "#FFFFFF",
+      danger: "#EF4444",
+      dangerSoft: "rgba(239, 68, 68, 0.16)",
+      success: "#22C55E",
+      overlay: "rgba(0, 0, 0, 0.65)",
+    },
+    light: {
+      bg: "#FFF9FB",
+      surface: "#FCEEF3",
+      surfaceElevated: "#FFFFFF",
+      system: "#F7E1E9",
+      border: "rgba(200, 70, 110, 0.22)",
+      divider: "rgba(200, 70, 110, 0.15)",
+      textHeading: "#2A0F19",
+      textSecondary: "rgba(42, 15, 25, 0.62)",
+      accent: "#E11D48",
+      accentSoft: "rgba(225, 29, 72, 0.13)",
+      onAccent: "#FFFFFF",
+      danger: "#DC2626",
+      dangerSoft: "rgba(220, 38, 38, 0.12)",
+      success: "#16A34A",
+      overlay: "rgba(0, 0, 0, 0.45)",
+    },
+  },
+  teal: {
+    dark: {
+      bg: "#020C0C",
+      surface: "#0A1A1A",
+      surfaceElevated: "#122828",
+      system: "#173232",
+      border: "rgba(74, 158, 154, 0.28)",
+      divider: "rgba(74, 158, 154, 0.2)",
+      textHeading: "#EBF9F8",
+      textSecondary: "rgba(235, 249, 248, 0.64)",
+      accent: "#14B8A6",
+      accentSoft: "rgba(20, 184, 166, 0.18)",
+      onAccent: "#021412",
+      danger: "#EF4444",
+      dangerSoft: "rgba(239, 68, 68, 0.16)",
+      success: "#22C55E",
+      overlay: "rgba(0, 0, 0, 0.65)",
+    },
+    light: {
+      bg: "#F7FFFE",
+      surface: "#EAF7F6",
+      surfaceElevated: "#FFFFFF",
+      system: "#DCEFED",
+      border: "rgba(20, 140, 130, 0.22)",
+      divider: "rgba(20, 140, 130, 0.15)",
+      textHeading: "#0C2120",
+      textSecondary: "rgba(12, 33, 32, 0.62)",
+      accent: "#0D9488",
+      accentSoft: "rgba(13, 148, 136, 0.13)",
+      onAccent: "#FFFFFF",
+      danger: "#DC2626",
+      dangerSoft: "rgba(220, 38, 38, 0.12)",
+      success: "#16A34A",
+      overlay: "rgba(0, 0, 0, 0.45)",
+    },
+  },
 };
 
 export const THEME_ACCENTS: {
-  id: ThemeAccent;
+  id: PresetThemeAccent;
   label: string;
   swatch: string;
 }[] = [
@@ -239,6 +437,24 @@ export const THEME_ACCENTS: {
   { id: "green", label: "Green", swatch: "#22C55E" },
   { id: "blue", label: "Blue", swatch: "#1D9BF0" },
   { id: "yellow", label: "Yellow", swatch: "#EAB308" },
+  { id: "purple", label: "Purple", swatch: "#A855F7" },
+  { id: "rose", label: "Rose", swatch: "#F43F5E" },
+  { id: "teal", label: "Teal", swatch: "#14B8A6" },
+];
+
+export const CUSTOM_PALETTE_SWATCHES: string[] = [
+  "#FF5722",
+  "#F97316",
+  "#F59E0B",
+  "#84CC16",
+  "#10B981",
+  "#06B6D4",
+  "#3B82F6",
+  "#6366F1",
+  "#8B5CF6",
+  "#D946EF",
+  "#EC4899",
+  "#EF4444",
 ];
 
 export const NOTE_TEXT_COLORS: { label: string; value: string | null }[] = [

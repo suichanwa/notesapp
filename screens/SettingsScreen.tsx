@@ -18,9 +18,11 @@ import { useNotes } from "../store";
 import { Header } from "./components/Header";
 import {
   Border,
+  CUSTOM_PALETTE_SWATCHES,
   FontFamily,
   FontSize,
   THEME_ACCENTS,
+  hexToRgb,
 } from "./styles/GlobalStyles";
 
 type SettingsScreenProps = {
@@ -59,7 +61,15 @@ const ThemedSwitch: React.FC<{
 );
 
 export default function SettingsScreen({ navigation }: SettingsScreenProps) {
-  const { theme, isDark, setDarkMode, accentName, setAccentName } = useTheme();
+  const {
+    theme,
+    isDark,
+    setDarkMode,
+    accentName,
+    setAccentName,
+    customAccentHex,
+    setCustomAccentHex,
+  } = useTheme();
   const {
     notes,
     settings,
@@ -72,8 +82,22 @@ export default function SettingsScreen({ navigation }: SettingsScreenProps) {
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinInput, setPinInput] = useState("");
   const [pinConfirm, setPinConfirm] = useState("");
+  const [hexDraft, setHexDraft] = useState(customAccentHex);
 
   const archivedCount = notes.filter((n) => n.isArchived).length;
+  const isHexDraftValid = Boolean(hexToRgb(hexDraft));
+
+  const handleApplyCustomHex = () => {
+    const clean = hexDraft.trim().startsWith("#")
+      ? hexDraft.trim()
+      : `#${hexDraft.trim()}`;
+    if (!hexToRgb(clean)) {
+      Alert.alert("Invalid Color", "Enter a 6-digit hex color like #6366F1.");
+      return;
+    }
+    setCustomAccentHex(clean.toUpperCase());
+    setHexDraft(clean.toUpperCase());
+  };
 
   const handleSavePin = () => {
     if (!/^\d{4}$/.test(pinInput)) {
@@ -135,10 +159,11 @@ export default function SettingsScreen({ navigation }: SettingsScreenProps) {
       <ScrollView
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
-        {/* Appearance & Theme */}
+        {/* Appearance & Color Palette */}
         <Text style={[styles.sectionLabel, { color: theme.textSecondary }]}>
-          THEME
+          APPEARANCE & COLOR PALETTE
         </Text>
         <View
           style={[
@@ -157,9 +182,7 @@ export default function SettingsScreen({ navigation }: SettingsScreenProps) {
                 <Text style={[styles.rowTitle, { color: theme.textHeading }]}>
                   Dark Mode
                 </Text>
-                <Text
-                  style={[styles.rowSub, { color: theme.textSecondary }]}
-                >
+                <Text style={[styles.rowSub, { color: theme.textSecondary }]}>
                   {isDark ? "Dark surface palette" : "Light surface palette"}
                 </Text>
               </View>
@@ -176,10 +199,20 @@ export default function SettingsScreen({ navigation }: SettingsScreenProps) {
           <View style={[styles.divider, { backgroundColor: theme.divider }]} />
 
           <View style={styles.paletteBlock}>
-            <Text style={[styles.rowTitle, { color: theme.textHeading }]}>
-              Color Theme
-            </Text>
-            <View style={styles.accentRow}>
+            <View style={styles.paletteHeaderRow}>
+              <Text style={[styles.rowTitle, { color: theme.textHeading }]}>
+                Color Palette
+              </Text>
+              <Text
+                style={[styles.activePaletteTag, { color: theme.accent }]}
+              >
+                {accentName === "custom"
+                  ? `Custom ${customAccentHex}`
+                  : accentName.charAt(0).toUpperCase() + accentName.slice(1)}
+              </Text>
+            </View>
+
+            <View style={styles.accentGrid}>
               {THEME_ACCENTS.map((item) => {
                 const active = accentName === item.id;
                 return (
@@ -217,6 +250,92 @@ export default function SettingsScreen({ navigation }: SettingsScreenProps) {
                   </TouchableOpacity>
                 );
               })}
+            </View>
+          </View>
+
+          <View style={[styles.divider, { backgroundColor: theme.divider }]} />
+
+          {/* Custom Accent Color Picker */}
+          <View style={styles.paletteBlock}>
+            <Text style={[styles.rowTitle, { color: theme.textHeading }]}>
+              Custom Palette Color
+            </Text>
+            <View style={styles.customSwatchRow}>
+              {CUSTOM_PALETTE_SWATCHES.map((hex) => {
+                const active =
+                  accentName === "custom" &&
+                  customAccentHex.toUpperCase() === hex.toUpperCase();
+                return (
+                  <TouchableOpacity
+                    key={hex}
+                    onPress={() => {
+                      setCustomAccentHex(hex);
+                      setHexDraft(hex);
+                    }}
+                    style={[
+                      styles.customDot,
+                      {
+                        backgroundColor: hex,
+                        borderColor: active ? theme.textHeading : "transparent",
+                      },
+                    ]}
+                    accessibilityLabel={`Custom color ${hex}`}
+                  >
+                    {active && (
+                      <MaterialIcons name="check" size={14} color="#FFFFFF" />
+                    )}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <View style={styles.hexRow}>
+              <View
+                style={[
+                  styles.hexPreview,
+                  {
+                    backgroundColor: isHexDraftValid
+                      ? hexDraft.startsWith("#")
+                        ? hexDraft
+                        : `#${hexDraft}`
+                      : theme.system,
+                    borderColor: theme.border,
+                  },
+                ]}
+              />
+              <TextInput
+                style={[
+                  styles.hexInput,
+                  {
+                    backgroundColor: theme.system,
+                    borderColor: theme.border,
+                    color: theme.textHeading,
+                  },
+                ]}
+                value={hexDraft}
+                onChangeText={setHexDraft}
+                placeholder="#6366F1"
+                placeholderTextColor={theme.textSecondary}
+                autoCapitalize="characters"
+                maxLength={7}
+                returnKeyType="done"
+                onSubmitEditing={handleApplyCustomHex}
+              />
+              <TouchableOpacity
+                style={[
+                  styles.hexApplyBtn,
+                  { backgroundColor: theme.accent },
+                  !isHexDraftValid && styles.disabledRow,
+                ]}
+                disabled={!isHexDraftValid}
+                onPress={handleApplyCustomHex}
+              >
+                <Text
+                  style={[styles.hexApplyText, { color: theme.onAccent }]}
+                >
+                  Apply
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -613,10 +732,10 @@ export default function SettingsScreen({ navigation }: SettingsScreenProps) {
               Notes App
             </Text>
             <Text style={[styles.aboutBody, { color: theme.textSecondary }]}>
-              A clean, fast, offline-first notes and to-do workspace featuring
-              rich formatting, interactive checklists, calendar organization,
-              PIN-protected private notes, and 5 customizable color themes in
-              dark and light modes.
+              A fast, offline-first notes and to-do workspace featuring rich
+              formatting, voice dictation, photos &amp; sketches, Markdown &amp;
+              table import, calendar organization, PIN-protected vault, and
+              customizable color palettes in dark and light modes.
             </Text>
             <TouchableOpacity
               style={[styles.modalBtn, { backgroundColor: theme.accent }]}
@@ -689,13 +808,23 @@ const styles = StyleSheet.create({
     padding: 14,
     gap: 12,
   },
-  accentRow: {
+  paletteHeaderRow: {
     flexDirection: "row",
+    alignItems: "center",
     justifyContent: "space-between",
-    gap: 6,
+  },
+  activePaletteTag: {
+    fontFamily: FontFamily.captions,
+    fontSize: 12,
+  },
+  accentGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
+    rowGap: 8,
   },
   accentItem: {
-    flex: 1,
+    width: "23.5%",
     alignItems: "center",
     paddingVertical: 10,
     borderRadius: Border.br_3xs,
@@ -712,6 +841,51 @@ const styles = StyleSheet.create({
   accentLabel: {
     fontFamily: FontFamily.captions,
     fontSize: 11,
+  },
+  customSwatchRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  customDot: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hexRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  hexPreview: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  hexInput: {
+    flex: 1,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    fontFamily: FontFamily.screenHeader,
+    fontSize: 13,
+    letterSpacing: 0.8,
+  },
+  hexApplyBtn: {
+    height: 36,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hexApplyText: {
+    fontFamily: FontFamily.screenHeader,
+    fontSize: 13,
   },
   segmented: {
     flexDirection: "row",
