@@ -1,20 +1,26 @@
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
+  TextInput,
   TouchableOpacity,
   StyleSheet,
   Modal,
+  Pressable,
+  ScrollView,
   PanResponder,
   LayoutChangeEvent,
   Platform,
 } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import Svg, { Path } from "react-native-svg";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DrawingStroke } from "../../types/app";
-import { Border, FontFamily, FontSize } from "../styles/GlobalStyles";
+import { Border, FontFamily, FontSize, hexToRgb } from "../styles/GlobalStyles";
 import { useTheme } from "../../util/ThemeContext";
+
+const DRAWING_PALETTE_STORAGE_KEY = "@notesapp_drawing_palette_v1";
 
 interface DrawingModalProps {
   visible: boolean;
@@ -31,15 +37,101 @@ interface CachedStroke extends DrawingStroke {
   d: string;
 }
 
-const PEN_COLORS = [
+interface DrawingPalettePreset {
+  id: string;
+  name: string;
+  colors: string[];
+}
+
+const PRESET_PALETTES: DrawingPalettePreset[] = [
+  {
+    id: "classic",
+    name: "Classic",
+    colors: [
+      "#FFFFFF",
+      "#141414",
+      "#E2340D",
+      "#F97316",
+      "#EAB308",
+      "#22C55E",
+      "#1D9BF0",
+      "#A855F7",
+    ],
+  },
+  {
+    id: "pastel",
+    name: "Pastel",
+    colors: [
+      "#FDE2E4",
+      "#FAD2E1",
+      "#FFF1E6",
+      "#E2ECE9",
+      "#BEE1E6",
+      "#DFE7FD",
+      "#CDDAFD",
+      "#D8BBFF",
+    ],
+  },
+  {
+    id: "neon",
+    name: "Neon",
+    colors: [
+      "#FF0055",
+      "#FF6B00",
+      "#FFE600",
+      "#39FF14",
+      "#00F5D4",
+      "#00BBF9",
+      "#9B5DE5",
+      "#F15BB5",
+    ],
+  },
+  {
+    id: "earth",
+    name: "Earth",
+    colors: [
+      "#F5EFE6",
+      "#E0C097",
+      "#D4A373",
+      "#B08968",
+      "#7F5539",
+      "#606C38",
+      "#3D5A80",
+      "#293241",
+    ],
+  },
+  {
+    id: "mono",
+    name: "Mono",
+    colors: [
+      "#FFFFFF",
+      "#D4D4D4",
+      "#A3A3A3",
+      "#737373",
+      "#525252",
+      "#3B3B3B",
+      "#262626",
+      "#0A0A0A",
+    ],
+  },
+];
+
+const PICKER_COLOR_GRID = [
+  "#FFFFFF", "#E5E5E5", "#A3A3A3", "#525252", "#262626", "#000000",
+  "#EF4444", "#F97316", "#F59E0B", "#EAB308", "#84CC16", "#22C55E",
+  "#10B981", "#14B8A6", "#06B6D4", "#0EA5E9", "#3B82F6", "#6366F1",
+  "#8B5CF6", "#A855F7", "#D946EF", "#EC4899", "#F43F5E", "#7F5539",
+];
+
+const DEFAULT_CUSTOM_COLORS = [
   "#FFFFFF",
-  "#141414",
-  "#E2340D",
-  "#F97316",
-  "#EAB308",
-  "#22C55E",
-  "#1D9BF0",
-  "#A855F7",
+  "#FF3B30",
+  "#FF9500",
+  "#FFCC00",
+  "#34C759",
+  "#00C7BE",
+  "#007AFF",
+  "#AF52DE",
 ];
 
 const STROKE_WIDTHS = [
@@ -48,7 +140,7 @@ const STROKE_WIDTHS = [
   { label: "Thick", value: 10 },
 ];
 
-const MIN_POINT_DIST_SQ = 6.25; // 2.5px squared — filters micro-jitter on 120Hz screens
+const MIN_POINT_DIST_SQ = 6.25;
 
 export function pointsToSvgPath(points: { x: number; y: number }[]): string {
   if (points.length === 0) return "";
@@ -104,16 +196,88 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
   );
   const [redoStrokes, setRedoStrokes] = useState<CachedStroke[]>([]);
   const [isDrawing, setIsDrawing] = useState(false);
-  // Web-only RAF-coalesced active path display (native uses zero-rerender setNativeProps)
   const [webActivePath, setWebActivePath] = useState<{
     d: string;
     color: string;
     width: number;
   } | null>(null);
 
+  // Palette state (persisted in AsyncStorage)
+  const [selectedPaletteId, setSelectedPaletteId] = useState<string>("classic");
+  const [customColors, setCustomColors] = useState<string[]>(
+    DEFAULT_CUSTOM_COLORS
+  );
+  const [paletteModalVisible, setPaletteModalVisible] = useState(false);
+  const [editingSlotIdx, setEditingSlotIdx] = useState<number>(0);
+  const [hexInput, setHexInput] = useState<string>("#FF3B30");
+
   const [penColor, setPenColor] = useState<string>(defaultInk);
   const [strokeWidth, setStrokeWidth] = useState<number>(5);
   const [isEraser, setIsEraser] = useState<boolean>(false);
+
+  const activePaletteColors = useMemo(() => {
+    if (selectedPaletteId === "custom") return customColors;
+    const found = PRESET_PALETTES.find((p) => p.id === selectedPaletteId);
+    return found ? found.colors : PRESET_PALETTES[0].colors;
+  }, [selectedPaletteId, customColors]);
+
+  useEffect(() => {
+    AsyncStorage.getItem(DRAWING_PALETTE_STORAGE_KEY)
+      .then((raw) => {
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (typeof parsed.selectedPaletteId === "string") {
+          setSelectedPaletteId(parsed.selectedPaletteId);
+        }
+        if (
+          Array.isArray(parsed.customColors) &&
+          parsed.customColors.length === 8
+        ) {
+          setCustomColors(parsed.customColors);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  const persistPalette = (nextId: string, nextCustom: string[]) => {
+    AsyncStorage.setItem(
+      DRAWING_PALETTE_STORAGE_KEY,
+      JSON.stringify({
+        selectedPaletteId: nextId,
+        customColors: nextCustom,
+      })
+    ).catch(() => {});
+  };
+
+  const handleSelectPalette = (id: string) => {
+    setSelectedPaletteId(id);
+    persistPalette(id, customColors);
+    const colors =
+      id === "custom"
+        ? customColors
+        : PRESET_PALETTES.find((p) => p.id === id)?.colors ??
+          PRESET_PALETTES[0].colors;
+    if (colors.length > 0 && !colors.includes(penColor)) {
+      setIsEraser(false);
+      setPenColor(colors[0]);
+    }
+  };
+
+  const handleSetCustomSlotColor = (colorHex: string) => {
+    const clean = colorHex.trim().startsWith("#")
+      ? colorHex.trim().toUpperCase()
+      : `#${colorHex.trim().toUpperCase()}`;
+    if (!hexToRgb(clean)) return;
+    const next = customColors.map((c, idx) =>
+      idx === editingSlotIdx ? clean : c
+    );
+    setCustomColors(next);
+    setSelectedPaletteId("custom");
+    setHexInput(clean);
+    setIsEraser(false);
+    setPenColor(clean);
+    persistPalette("custom", next);
+  };
 
   const canvasSizeRef = useRef({ width: 360, height: 480 });
   const activePathRef = useRef<Path | null>(null);
@@ -133,7 +297,7 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
   isEraserRef.current = isEraser;
   canvasBgRef.current = canvasBg;
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (visible) {
       setStrokes(
         initialStrokes.map((s) => ({ ...s, d: pointsToSvgPath(s.points) }))
@@ -144,7 +308,11 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
       activePointsRef.current = [];
       activePathDRef.current = "";
       activePathRef.current?.setNativeProps?.({ d: "" });
-      setPenColor(isDark ? "#FFFFFF" : "#141414");
+      setPenColor(
+        activePaletteColors.includes(defaultInk)
+          ? defaultInk
+          : activePaletteColors[0] ?? defaultInk
+      );
       setIsEraser(false);
     }
   }, [visible, initialStrokes, isDark]);
@@ -233,7 +401,6 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
           const y = Math.round(locationY * 10) / 10;
 
           if (pts.length === 1) {
-            // Replace dot stub with smooth curve start
             const midX = (prev.x + x) / 2;
             const midY = (prev.y + y) / 2;
             activePathDRef.current = `M ${prev.x.toFixed(1)} ${prev.y.toFixed(1)} Q ${prev.x.toFixed(1)} ${prev.y.toFixed(1)} ${midX.toFixed(1)} ${midY.toFixed(1)}`;
@@ -293,6 +460,8 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
       canvasHeight: canvasSizeRef.current.height,
     });
   };
+
+  const isHexValid = Boolean(hexToRgb(hexInput));
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
@@ -415,12 +584,13 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
             },
           ]}
         >
+          {/* Active Palette Swatches + Palette Picker Button */}
           <View style={styles.swatchRow}>
-            {PEN_COLORS.map((color) => {
+            {activePaletteColors.map((color, idx) => {
               const active = !isEraser && penColor === color;
               return (
                 <TouchableOpacity
-                  key={color}
+                  key={`${selectedPaletteId}-${idx}`}
                   onPress={() => {
                     setIsEraser(false);
                     setPenColor(color);
@@ -437,6 +607,23 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
                 />
               );
             })}
+
+            <TouchableOpacity
+              onPress={() => {
+                setHexInput(customColors[editingSlotIdx] ?? "#FF3B30");
+                setPaletteModalVisible(true);
+              }}
+              style={[
+                styles.palettePickerBtn,
+                {
+                  backgroundColor: theme.accentSoft,
+                  borderColor: theme.accent,
+                },
+              ]}
+              accessibilityLabel="Choose color palette"
+            >
+              <MaterialIcons name="palette" size={18} color={theme.accent} />
+            </TouchableOpacity>
           </View>
 
           <View style={styles.toolRow}>
@@ -525,6 +712,230 @@ export const DrawingModal: React.FC<DrawingModalProps> = ({
             </View>
           </View>
         </View>
+
+        {/* Drawing Color Palette Picker Modal */}
+        <Modal
+          visible={paletteModalVisible}
+          transparent
+          animationType="slide"
+          onRequestClose={() => setPaletteModalVisible(false)}
+        >
+          <Pressable
+            style={[styles.modalOverlay, { backgroundColor: theme.overlay }]}
+            onPress={() => setPaletteModalVisible(false)}
+          >
+            <Pressable
+              style={[
+                styles.paletteSheet,
+                {
+                  backgroundColor: theme.surfaceElevated,
+                  borderColor: theme.border,
+                },
+              ]}
+              onPress={(e) => e.stopPropagation()}
+            >
+              <View
+                style={[
+                  styles.handle,
+                  { backgroundColor: theme.textSecondary },
+                ]}
+              />
+              <View style={styles.paletteSheetHeader}>
+                <Text
+                  style={[styles.paletteSheetTitle, { color: theme.textHeading }]}
+                >
+                  Sketch Color Palette
+                </Text>
+                <TouchableOpacity
+                  onPress={() => setPaletteModalVisible(false)}
+                  accessibilityLabel="Done palette"
+                >
+                  <Text
+                    style={[styles.paletteDoneText, { color: theme.accent }]}
+                  >
+                    Done
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <ScrollView
+                showsVerticalScrollIndicator={false}
+                contentContainerStyle={styles.paletteScrollContent}
+              >
+                {/* Preset Palettes */}
+                <Text
+                  style={[
+                    styles.paletteSectionLabel,
+                    { color: theme.textSecondary },
+                  ]}
+                >
+                  PRESET PALETTES
+                </Text>
+                {PRESET_PALETTES.map((preset) => {
+                  const active = selectedPaletteId === preset.id;
+                  return (
+                    <TouchableOpacity
+                      key={preset.id}
+                      onPress={() => handleSelectPalette(preset.id)}
+                      style={[
+                        styles.presetCard,
+                        {
+                          backgroundColor: active
+                            ? theme.accentSoft
+                            : theme.surface,
+                          borderColor: active ? theme.accent : theme.border,
+                        },
+                      ]}
+                    >
+                      <View style={styles.presetTopRow}>
+                        <Text
+                          style={[
+                            styles.presetName,
+                            { color: theme.textHeading },
+                          ]}
+                        >
+                          {preset.name}
+                        </Text>
+                        {active && (
+                          <MaterialIcons
+                            name="check-circle"
+                            size={18}
+                            color={theme.accent}
+                          />
+                        )}
+                      </View>
+                      <View style={styles.presetDots}>
+                        {preset.colors.map((c, i) => (
+                          <View
+                            key={i}
+                            style={[
+                              styles.miniDot,
+                              { backgroundColor: c, borderColor: theme.border },
+                            ]}
+                          />
+                        ))}
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+
+                {/* Custom Editable Palette */}
+                <Text
+                  style={[
+                    styles.paletteSectionLabel,
+                    { color: theme.textSecondary, marginTop: 8 },
+                  ]}
+                >
+                  CUSTOM PALETTE (TAP A SLOT TO EDIT)
+                </Text>
+                <View
+                  style={[
+                    styles.customEditorBox,
+                    {
+                      backgroundColor: theme.surface,
+                      borderColor:
+                        selectedPaletteId === "custom"
+                          ? theme.accent
+                          : theme.border,
+                    },
+                  ]}
+                >
+                  <View style={styles.customSlotsRow}>
+                    {customColors.map((col, idx) => {
+                      const isEditing = editingSlotIdx === idx;
+                      return (
+                        <TouchableOpacity
+                          key={idx}
+                          onPress={() => {
+                            setEditingSlotIdx(idx);
+                            setHexInput(col);
+                            handleSelectPalette("custom");
+                          }}
+                          style={[
+                            styles.customSlotDot,
+                            {
+                              backgroundColor: col,
+                              borderColor: isEditing
+                                ? theme.accent
+                                : theme.border,
+                              borderWidth: isEditing ? 3 : 1,
+                            },
+                          ]}
+                        />
+                      );
+                    })}
+                  </View>
+
+                  <View style={styles.pickerGrid}>
+                    {PICKER_COLOR_GRID.map((c) => (
+                      <TouchableOpacity
+                        key={c}
+                        onPress={() => handleSetCustomSlotColor(c)}
+                        style={[
+                          styles.gridSwatch,
+                          {
+                            backgroundColor: c,
+                            borderColor:
+                              customColors[editingSlotIdx] === c
+                                ? theme.accent
+                                : theme.border,
+                          },
+                        ]}
+                      />
+                    ))}
+                  </View>
+
+                  <View style={styles.hexRow}>
+                    <View
+                      style={[
+                        styles.hexPreview,
+                        {
+                          backgroundColor: isHexValid
+                            ? hexInput.startsWith("#")
+                              ? hexInput
+                              : `#${hexInput}`
+                            : theme.system,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                    />
+                    <TextInput
+                      style={[
+                        styles.hexInput,
+                        {
+                          backgroundColor: theme.system,
+                          borderColor: theme.border,
+                          color: theme.textHeading,
+                        },
+                      ]}
+                      value={hexInput}
+                      onChangeText={setHexInput}
+                      placeholder="#FF3B30"
+                      placeholderTextColor={theme.textSecondary}
+                      autoCapitalize="characters"
+                      maxLength={7}
+                    />
+                    <TouchableOpacity
+                      disabled={!isHexValid}
+                      onPress={() => handleSetCustomSlotColor(hexInput)}
+                      style={[
+                        styles.hexApplyBtn,
+                        { backgroundColor: theme.accent },
+                        !isHexValid && styles.disabledBtn,
+                      ]}
+                    >
+                      <Text
+                        style={[styles.hexApplyText, { color: theme.onAccent }]}
+                      >
+                        Set
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </ScrollView>
+            </Pressable>
+          </Pressable>
+        </Modal>
       </View>
     </Modal>
   );
@@ -594,7 +1005,7 @@ const styles = StyleSheet.create({
   },
   toolbar: {
     borderTopWidth: 1,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     paddingTop: 12,
     gap: 12,
   },
@@ -602,11 +1013,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 6,
   },
   swatch: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+  },
+  palettePickerBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   toolRow: {
     flexDirection: "row",
@@ -642,5 +1062,135 @@ const styles = StyleSheet.create({
   toolChipText: {
     fontFamily: FontFamily.captions,
     fontSize: 12,
+  },
+  modalOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  paletteSheet: {
+    width: "100%",
+    maxWidth: 460,
+    alignSelf: "center",
+    maxHeight: "82%",
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+    borderTopWidth: 1,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    paddingBottom: 24,
+  },
+  handle: {
+    width: 38,
+    height: 4,
+    borderRadius: 2,
+    alignSelf: "center",
+    opacity: 0.4,
+    marginBottom: 12,
+  },
+  paletteSheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 12,
+  },
+  paletteSheetTitle: {
+    fontFamily: FontFamily.screenHeader,
+    fontSize: FontSize.header5_size + 1,
+  },
+  paletteDoneText: {
+    fontFamily: FontFamily.screenHeader,
+    fontSize: 15,
+  },
+  paletteScrollContent: {
+    gap: 8,
+    paddingBottom: 12,
+  },
+  paletteSectionLabel: {
+    fontFamily: FontFamily.captions,
+    fontSize: 11,
+    letterSpacing: 0.9,
+    marginBottom: 2,
+  },
+  presetCard: {
+    borderRadius: Border.br_xs,
+    borderWidth: 1,
+    padding: 11,
+    gap: 8,
+  },
+  presetTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  presetName: {
+    fontFamily: FontFamily.screenHeader,
+    fontSize: 14,
+  },
+  presetDots: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  miniDot: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  customEditorBox: {
+    borderRadius: Border.br_xs,
+    borderWidth: 1.5,
+    padding: 12,
+    gap: 12,
+  },
+  customSlotsRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+  },
+  customSlotDot: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+  },
+  pickerGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  gridSwatch: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1.5,
+  },
+  hexRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  hexPreview: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  hexInput: {
+    flex: 1,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    fontFamily: FontFamily.screenHeader,
+    fontSize: 13,
+  },
+  hexApplyBtn: {
+    height: 36,
+    paddingHorizontal: 16,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  hexApplyText: {
+    fontFamily: FontFamily.screenHeader,
+    fontSize: 13,
   },
 });

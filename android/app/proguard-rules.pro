@@ -11,6 +11,7 @@
 
 # Native libraries
 -keep class com.suichanwa.notesapp.** { *; }
+-keep class com.reactnativekeyboardcontroller.** { *; }
 -keep class com.swmansion.** { *; }
 -keep class com.horcrux.svg.** { *; }
 -keep class com.reactnativecommunity.asyncstorage.** { *; }

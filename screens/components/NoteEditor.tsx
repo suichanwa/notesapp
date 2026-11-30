@@ -6,19 +6,20 @@ import {
   TouchableOpacity,
   Pressable,
   StyleSheet,
-  ScrollView,
-  KeyboardAvoidingView,
   Platform,
   Alert,
   Modal,
   BackHandler,
   Image,
-  Keyboard,
   TextStyle,
   useWindowDimensions,
   NativeSyntheticEvent,
   TextInputSelectionChangeEventData,
 } from "react-native";
+import {
+  KeyboardAwareScrollView,
+  KeyboardStickyView,
+} from "react-native-keyboard-controller";
 import * as Clipboard from "expo-clipboard";
 import MaterialIcons from "@expo/vector-icons/MaterialIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -398,14 +399,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   const [lightboxImageUri, setLightboxImageUri] = useState<string | null>(null);
   const [isDictating, setIsDictating] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
-  // Auto-scroll refs so keyboard never obscures active text
-  const canvasScrollRef = useRef<ScrollView | null>(null);
-  const canvasViewportHeightRef = useRef<number>(400);
-  const scrollOffsetRef = useRef<number>(0);
-  const blocksOriginYRef = useRef<number>(0);
-  const blockLayoutMapRef = useRef<Record<string, { y: number; h: number }>>({});
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -643,47 +637,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
       });
     }
   };
-
-  const ensureBlockVisible = useCallback((blockId: string) => {
-    const layout = blockLayoutMapRef.current[blockId];
-    if (!layout || !canvasScrollRef.current) return;
-    const viewportH = canvasViewportHeightRef.current;
-    if (viewportH <= 0) return;
-
-    const absTop = blocksOriginYRef.current + layout.y;
-    const absBottom = absTop + Math.max(layout.h, 36);
-    const visibleTop = scrollOffsetRef.current;
-    const visibleBottom = visibleTop + viewportH - 32;
-
-    if (absBottom > visibleBottom) {
-      const targetY = Math.max(0, absBottom - viewportH + 72);
-      canvasScrollRef.current.scrollTo({ y: targetY, animated: true });
-    } else if (absTop < visibleTop + 16) {
-      const targetY = Math.max(0, absTop - 24);
-      canvasScrollRef.current.scrollTo({ y: targetY, animated: true });
-    }
-  }, []);
-
-  useEffect(() => {
-    const showEvent =
-      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvent =
-      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-
-    const showSub = Keyboard.addListener(showEvent, (e) => {
-      setKeyboardHeight(e.endCoordinates?.height ?? 260);
-      setTimeout(() => {
-        ensureBlockVisible(activeBlockId);
-      }, 90);
-    });
-    const hideSub = Keyboard.addListener(hideEvent, () => {
-      setKeyboardHeight(0);
-    });
-    return () => {
-      showSub.remove();
-      hideSub.remove();
-    };
-  }, [activeBlockId, ensureBlockVisible]);
 
   const handleSelectionChange = (
     blockId: string,
@@ -1325,11 +1278,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
   };
 
   return (
-    <KeyboardAvoidingView
-      style={[styles.root, { backgroundColor: editorSurfaceBg }]}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
-      keyboardVerticalOffset={0}
-    >
+    <View style={[styles.root, { backgroundColor: editorSurfaceBg }]}>
       {/* Top Bar */}
       <View
         style={[
@@ -1385,21 +1334,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         </View>
       </View>
 
-      {/* Scrollable Editor Canvas */}
-      <ScrollView
-        ref={canvasScrollRef}
+      {/* Keyboard-Aware Scrollable Editor Canvas (tracks exact caret on Android 15/16) */}
+      <KeyboardAwareScrollView
         style={styles.canvas}
         contentContainerStyle={[
           styles.canvasContent,
-          { paddingBottom: keyboardHeight > 0 ? 140 : 80 },
+          { paddingBottom: formatDrawerOpen ? 220 : 120 },
         ]}
-        onLayout={(e) => {
-          canvasViewportHeightRef.current = e.nativeEvent.layout.height;
-        }}
-        onScroll={(e) => {
-          scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
-        }}
-        scrollEventThrottle={16}
+        bottomOffset={formatDrawerOpen ? 210 : 72}
+        extraKeyboardSpace={24}
         keyboardShouldPersistTaps="always"
         keyboardDismissMode="none"
         showsVerticalScrollIndicator={false}
@@ -1484,12 +1427,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </View>
         )}
 
-        <View
-          style={styles.blocksContainer}
-          onLayout={(e) => {
-            blocksOriginYRef.current = e.nativeEvent.layout.y;
-          }}
-        >
+        <View style={styles.blocksContainer}>
           {blocks.map((block, index) => {
             if (block.type === "table" && block.table) {
               return (
@@ -1581,15 +1519,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   ? "List item"
                   : "",
               placeholderTextColor: theme.textSecondary,
-              onFocus: () => {
-                setActiveBlockId(block.id);
-                setTimeout(() => ensureBlockVisible(block.id), 120);
-              },
-              onContentSizeChange: () => {
-                if (activeBlockId === block.id && keyboardHeight > 0) {
-                  ensureBlockVisible(block.id);
-                }
-              },
+              onFocus: () => setActiveBlockId(block.id),
               onSelectionChange: (
                 e: NativeSyntheticEvent<TextInputSelectionChangeEventData>
               ) => handleSelectionChange(block.id, e),
@@ -1618,12 +1548,6 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             return (
               <View
                 key={block.id}
-                onLayout={(e) => {
-                  blockLayoutMapRef.current[block.id] = {
-                    y: e.nativeEvent.layout.y,
-                    h: e.nativeEvent.layout.height,
-                  };
-                }}
                 style={[
                   styles.blockRow,
                   block.type === "quote" && [
@@ -1792,8 +1716,10 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
             })}
           </View>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
+      {/* Sticky Bottom Formatting Drawer + Control Panel glued above keyboard */}
+      <KeyboardStickyView offset={{ closed: 0, opened: Math.max(insets.bottom - 2, 0) }}>
       {/* Extra Menu — Formatting Drawer */}
       {formatDrawerOpen && (
         <View
@@ -2258,6 +2184,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </ToolbarButton>
         </View>
       </View>
+      </KeyboardStickyView>
 
       {/* Media Picker Sheet */}
       <Modal
@@ -2579,7 +2506,7 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
           </Text>
         </View>
       )}
-    </KeyboardAvoidingView>
+    </View>
   );
 };
 
