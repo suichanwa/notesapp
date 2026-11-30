@@ -12,7 +12,7 @@ async function persistPickedImage(
 ): Promise<NoteAttachment> {
   const id = `img_${Date.now()}_${Math.floor(Math.random() * 10000)}`;
   const aspectRatio =
-    width && height && height > 0 ? Math.max(0.5, Math.min(2.2, width / height)) : 4 / 3;
+    width && height && width > 0 && height > 0 ? width / height : 4 / 3;
 
   if (Platform.OS === "web" || !FileSystem.documentDirectory) {
     return {

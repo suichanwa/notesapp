@@ -586,11 +586,13 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     borderRadius: 8,
     overflow: "hidden",
+    backgroundColor: "transparent",
   },
   mediaThumb: {
     width: "100%",
-    height: 82,
+    height: 92,
     borderRadius: 8,
+    backgroundColor: "transparent",
   },
   tablePreviewPill: {
     flexDirection: "row",

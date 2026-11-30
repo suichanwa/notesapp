@@ -14,6 +14,7 @@ import {
   BackHandler,
   Image,
   TextStyle,
+  useWindowDimensions,
   NativeSyntheticEvent,
   TextInputSelectionChangeEventData,
 } from "react-native";
@@ -325,6 +326,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 }) => {
   const { theme, isDark } = useTheme();
   const insets = useSafeAreaInsets();
+  const { width: windowWidth } = useWindowDimensions();
+  const maxMediaWidth = Math.max(200, Math.min(windowWidth, 460) - 36);
 
   const initialBlocks = useMemo(
     () =>
@@ -1341,6 +1344,8 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
 
             const isChecked = block.type === "checkbox" && Boolean(block.checked);
             const isPlainText = block.type === "text";
+            const usePlainValueInput =
+              Platform.OS === "web" || block.type === "checkbox";
 
             const commonProps = {
               ref: (el: TextInput | null) => {
@@ -1371,10 +1376,14 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                     Boolean(typingStyle.strikethrough || isChecked)
                   ),
                 },
-                isChecked && {
-                  color: theme.textSecondary,
-                  textDecorationLine: "line-through" as const,
-                  opacity: 0.72,
+                block.type === "checkbox" && {
+                  color: isChecked
+                    ? theme.textSecondary
+                    : format.textColor || theme.textHeading,
+                  textDecorationLine: (isChecked
+                    ? "line-through"
+                    : "none") as TextStyle["textDecorationLine"],
+                  opacity: isChecked ? 0.68 : 1,
                 },
               ],
               placeholder:
@@ -1454,11 +1463,15 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
                   </Text>
                 )}
 
-                {Platform.OS === "web" ? (
-                  <TextInput {...commonProps} value={block.text} />
+                {usePlainValueInput ? (
+                  <TextInput
+                    key={`${block.id}-plain`}
+                    {...commonProps}
+                    value={block.text}
+                  />
                 ) : (
-                  <TextInput {...commonProps}>
-                    {renderBlockChildren(block, isChecked)}
+                  <TextInput key={`${block.id}-rich`} {...commonProps}>
+                    {renderBlockChildren(block, false)}
                   </TextInput>
                 )}
               </View>
@@ -1469,80 +1482,118 @@ export const NoteEditor: React.FC<NoteEditorProps> = ({
         {/* Media & Drawing Attachments */}
         {attachments.length > 0 && (
           <View style={styles.attachmentsSection}>
-            {attachments.map((att) => (
-              <View
-                key={att.id}
-                style={[
-                  styles.attachmentCard,
-                  {
-                    backgroundColor: theme.surface,
-                    borderColor: theme.border,
-                  },
-                ]}
-              >
-                {att.type === "image" && att.uri ? (
-                  <TouchableOpacity
-                    activeOpacity={0.9}
-                    onPress={() => setLightboxImageUri(att.uri ?? null)}
+            {attachments.map((att) => {
+              const ratio =
+                att.aspectRatio && att.aspectRatio > 0 ? att.aspectRatio : 4 / 3;
+              const maxImgH = 360;
+              const naturalH = maxMediaWidth / ratio;
+              const imgW =
+                naturalH > maxImgH
+                  ? Math.round(maxImgH * ratio)
+                  : Math.round(maxMediaWidth);
+              const imgH =
+                naturalH > maxImgH ? maxImgH : Math.round(naturalH);
+
+              if (att.type === "image" && att.uri) {
+                return (
+                  <View
+                    key={att.id}
+                    style={[
+                      styles.imageAttachmentWrap,
+                      { width: imgW, height: imgH },
+                    ]}
                   >
-                    <Image
-                      source={{ uri: att.uri }}
-                      style={[
-                        styles.attachmentImage,
-                        { aspectRatio: att.aspectRatio ?? 4 / 3 },
-                      ]}
-                      resizeMode="cover"
-                    />
-                  </TouchableOpacity>
-                ) : att.type === "drawing" && att.strokes ? (
-                  <TouchableOpacity
-                    activeOpacity={0.9}
-                    onPress={() => {
-                      setEditingDrawing(att);
-                      setDrawingModalVisible(true);
-                    }}
-                  >
-                    <DrawingPreview
-                      strokes={att.strokes}
-                      canvasWidth={att.canvasWidth}
-                      canvasHeight={att.canvasHeight}
-                      height={190}
-                    />
-                    <View
-                      style={[
-                        styles.editSketchBadge,
-                        { backgroundColor: theme.surfaceElevated },
-                      ]}
+                    <TouchableOpacity
+                      activeOpacity={0.92}
+                      onPress={() => setLightboxImageUri(att.uri ?? null)}
                     >
-                      <MaterialIcons
-                        name="edit"
-                        size={12}
-                        color={theme.textHeading}
+                      <Image
+                        source={{ uri: att.uri }}
+                        style={{
+                          width: imgW,
+                          height: imgH,
+                          borderRadius: Border.br_xs,
+                        }}
+                        resizeMode="contain"
                       />
-                      <Text
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[
+                        styles.removeAttBtn,
+                        { backgroundColor: "rgba(0,0,0,0.68)" },
+                      ]}
+                      onPress={() => handleRemoveAttachment(att.id)}
+                      accessibilityLabel="Remove attachment"
+                    >
+                      <MaterialIcons name="close" size={16} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  </View>
+                );
+              }
+
+              if (att.type === "drawing" && att.strokes) {
+                return (
+                  <View
+                    key={att.id}
+                    style={[
+                      styles.attachmentCard,
+                      {
+                        backgroundColor: "transparent",
+                        borderColor: theme.border,
+                      },
+                    ]}
+                  >
+                    <TouchableOpacity
+                      activeOpacity={0.9}
+                      onPress={() => {
+                        setEditingDrawing(att);
+                        setDrawingModalVisible(true);
+                      }}
+                    >
+                      <DrawingPreview
+                        strokes={att.strokes}
+                        canvasWidth={att.canvasWidth}
+                        canvasHeight={att.canvasHeight}
+                        height={190}
+                      />
+                      <View
                         style={[
-                          styles.editSketchText,
-                          { color: theme.textHeading },
+                          styles.editSketchBadge,
+                          { backgroundColor: theme.surfaceElevated },
                         ]}
                       >
-                        Tap to edit sketch
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                ) : null}
+                        <MaterialIcons
+                          name="edit"
+                          size={12}
+                          color={theme.textHeading}
+                        />
+                        <Text
+                          style={[
+                            styles.editSketchText,
+                            { color: theme.textHeading },
+                          ]}
+                        >
+                          Tap to edit sketch
+                        </Text>
+                      </View>
+                    </TouchableOpacity>
 
-                <TouchableOpacity
-                  style={[
-                    styles.removeAttBtn,
-                    { backgroundColor: "rgba(0,0,0,0.68)" },
-                  ]}
-                  onPress={() => handleRemoveAttachment(att.id)}
-                  accessibilityLabel="Remove attachment"
-                >
-                  <MaterialIcons name="close" size={16} color="#FFFFFF" />
-                </TouchableOpacity>
-              </View>
-            ))}
+                    <TouchableOpacity
+                      style={[
+                        styles.removeAttBtn,
+                        { backgroundColor: "rgba(0,0,0,0.68)" },
+                      ]}
+                      onPress={() => handleRemoveAttachment(att.id)}
+                      accessibilityLabel="Remove attachment"
+                    >
+                      <MaterialIcons name="close" size={16} color="#FFFFFF" />
+                    </TouchableOpacity>
+                  </View>
+                );
+              }
+
+              return null;
+            })}
           </View>
         )}
       </ScrollView>
@@ -2407,9 +2458,12 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     position: "relative",
   },
-  attachmentImage: {
-    width: "100%",
-    maxHeight: 300,
+  imageAttachmentWrap: {
+    alignSelf: "center",
+    borderRadius: Border.br_xs,
+    overflow: "hidden",
+    position: "relative",
+    backgroundColor: "transparent",
   },
   editSketchBadge: {
     position: "absolute",
